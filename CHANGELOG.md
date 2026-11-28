@@ -11,6 +11,10 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.0...HEAD)
 
+### 变更
+
+- kernel: **内核升级到 7.3.6**：合入上游稳定版补丁，WiFi、蓝牙、音频、USB、文件系统等子系统带来多项 Bug 与安全修复。
+
 ## [3.0](https://github.com/57UU/sirius-distro/compare/v2.1...v3.0) - 2026-11-22
 
 ### 新增
