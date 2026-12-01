@@ -15,6 +15,11 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 - kernel: **内核升级到 7.3.7**：合入上游稳定版补丁，WiFi、蓝牙、音频、USB、文件系统等子系统带来多项 Bug 与安全修复。
 
+### 修复
+
+- kernel: **USB 实时输入功率不再显示为 0**：修复充满电或未处于电池充电状态时，`pm660-charger` 和 `sensors` 把 USB 输入电压、电流直接显示为 0 的问题，只要插着电源即可实时查看输入功率。
+- kernel: **USB-C 大电流与 PD 限流真正生效**：修复切换到 Type-C 协商大电流或设置输入限流时硬件未脱离 500mA 默认模式的问题，支持按 PD 协商结果进入大电流供电（受线材压降影响时仍由硬件 AICL 自动保护）。
+
 ## [3.0](https://github.com/57UU/sirius-distro/compare/v2.1...v3.0) - 2026-11-22
 
 ### 新增
