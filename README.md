@@ -34,7 +34,13 @@ fastboot flash boot boot.img
 fastboot flash system kernel.img
 ```
 
-以后升级只需要刷写 kernel.img 即可。
+已经运行 Sirius 的手机可以在本机升级。下载 `kernel.img` 到手机，运行下面的命令，设备会重启并写入 `system`。
+
+```sh
+sudo /mnt/sysmod/glue/scripts/sirius-kernel-update ~/Downloads/kernel.img
+```
+
+从旧版首次使用时，可单独下载 [升级脚本](glue/scripts/sirius-kernel-update)，安装 `cpio`，再用 `sudo bash sirius-kernel-update kernel.img`。发布文件 `debian-*.simg` 对应下一节的 `userdata` 安装流程。initrd 从原厂 `modem` 只读加载基带、ADSP、CDSP 和 Venus 的固件镜像。
 
 ## step3：刷写 rootfs.img
 解压出simg文件

@@ -24,7 +24,7 @@
 #   KERNEL_SRC  built kernel tree (default: <distro>/kernel/linux-sirius)
 #   INITRD      packed initramfs (default: <distro>/workspace/build/initrd.cpio.gz)
 #   OUT         output image (default: <distro>/build/kernel.img, gitignored)
-#   IMG_SIZE    ext4 size (default: 384M; content is ~240M)
+#   IMG_SIZE    ext4 size (default: 256M)
 #   IMG_LABEL   fs label (default: sirius_vendor)
 #   ARCH / CROSS_COMPILE / DEPMOD / MKFS as usual.
 set -e
@@ -32,7 +32,7 @@ DISTRO="$(cd "$(dirname "$0")/.." && pwd)"
 KERNEL_SRC=${KERNEL_SRC:-$DISTRO/kernel/linux-sirius}
 FIRMWARE=$DISTRO/firmware
 OUT=${OUT:-$DISTRO/build/kernel.img}
-IMG_SIZE=${IMG_SIZE:-384M}
+IMG_SIZE=${IMG_SIZE:-256M}
 IMG_LABEL=${IMG_LABEL:-sirius_vendor}
 ARCH=${ARCH:-arm64}
 case "$(uname -m)" in
@@ -59,8 +59,12 @@ if [ "$(id -u)" -ne 0 ] && ! sudo -n true 2>/dev/null; then
     exit 1
 fi
 STAGE="$(mktemp -d)"
+IMG_TMP=
 cleanup_stage() {
     rm -rf "$STAGE" 2>/dev/null || sudo -n rm -rf "$STAGE" 2>/dev/null || true
+    if [ -n "$IMG_TMP" ]; then
+        rm -f "$IMG_TMP" 2>/dev/null || sudo -n rm -f "$IMG_TMP" 2>/dev/null || true
+    fi
 }
 trap cleanup_stage EXIT
 echo "=== modules_install from $KERNEL_SRC ==="
@@ -70,17 +74,26 @@ KVER="$(ls "$STAGE/lib/modules")"
 test -n "$KVER" || { echo "no modules installed"; exit 1; }
 echo "=== depmod $KVER ==="
 "$DEPMOD" -b "$STAGE" -a "$KVER"
-echo "=== firmware (mirrors sirius_firmware_pre) ==="
+echo "=== firmware ==="
 FW=$STAGE/lib/firmware
-mkdir -p $FW/qcom/sdm710/pyxis $FW/qcom $FW/ath10k/WCN3990/hw1.0 $FW/qca
-cp -f $FIRMWARE/gpu/a615_zap.mbn $FW/qcom/sdm710/pyxis/a615_zap.mbn
+PYXIS_FW=$FW/qcom/sdm710/pyxis
+FACTORY_MODEM=/mnt/sirius-modem/image
+mkdir -p "$PYXIS_FW" $FW/qcom $FW/ath10k/WCN3990/hw1.0 $FW/qca
+cp -f $FIRMWARE/gpu/a615_zap.mbn "$PYXIS_FW/"
 cp -f $FIRMWARE/gpu/a630_sqe.fw $FIRMWARE/gpu/a630_gmu.bin $FW/qcom/
 cp -f $FIRMWARE/ipa-sirius/ipa_fws.mbn $FIRMWARE/ipa-sirius/ipa_fws.b00 $FIRMWARE/ipa-sirius/ipa_fws.b01 $FIRMWARE/ipa-sirius/ipa_fws.b02 $FIRMWARE/ipa-sirius/ipa_fws.b03 $FIRMWARE/ipa-sirius/ipa_fws.b04 $FW/qcom/sdm710/pyxis/
-cp -f $FIRMWARE/cdsp-sirius/cdsp.mbn $FIRMWARE/cdsp-sirius/cdsp.b00 $FIRMWARE/cdsp-sirius/cdsp.b01 $FIRMWARE/cdsp-sirius/cdsp.b02 $FIRMWARE/cdsp-sirius/cdsp.b03 $FIRMWARE/cdsp-sirius/cdsp.b04 $FIRMWARE/cdsp-sirius/cdsp.b05 $FIRMWARE/cdsp-sirius/cdsp.b06 $FIRMWARE/cdsp-sirius/cdsp.b08 $FIRMWARE/cdsp-sirius/cdsp.b10 $FIRMWARE/cdsp-sirius/cdspr.jsn $FW/qcom/sdm710/pyxis/
-chmod 644 $FW/qcom/sdm710/pyxis/cdsp.mbn $FW/qcom/sdm710/pyxis/cdsp.b00 $FW/qcom/sdm710/pyxis/cdsp.b01 $FW/qcom/sdm710/pyxis/cdsp.b02 $FW/qcom/sdm710/pyxis/cdsp.b03 $FW/qcom/sdm710/pyxis/cdsp.b04 $FW/qcom/sdm710/pyxis/cdsp.b05 $FW/qcom/sdm710/pyxis/cdsp.b06 $FW/qcom/sdm710/pyxis/cdsp.b08 $FW/qcom/sdm710/pyxis/cdsp.b10 $FW/qcom/sdm710/pyxis/cdspr.jsn
 chmod 644 $FW/qcom/sdm710/pyxis/ipa_fws.mbn $FW/qcom/sdm710/pyxis/ipa_fws.b00 $FW/qcom/sdm710/pyxis/ipa_fws.b01 $FW/qcom/sdm710/pyxis/ipa_fws.b02 $FW/qcom/sdm710/pyxis/ipa_fws.b03 $FW/qcom/sdm710/pyxis/ipa_fws.b04
-cp -f $FIRMWARE/venus-sirius/venus.mbn $FIRMWARE/venus-sirius/venus.b00 $FIRMWARE/venus-sirius/venus.b01 $FIRMWARE/venus-sirius/venus.b02 $FIRMWARE/venus-sirius/venus.b03 $FIRMWARE/venus-sirius/venus.b04 $FW/qcom/sdm710/pyxis/
-chmod 644 $FW/qcom/sdm710/pyxis/venus.mbn $FW/qcom/sdm710/pyxis/venus.b00 $FW/qcom/sdm710/pyxis/venus.b01 $FW/qcom/sdm710/pyxis/venus.b02 $FW/qcom/sdm710/pyxis/venus.b03 $FW/qcom/sdm710/pyxis/venus.b04
+# The stock modem partition supplies the signed headers and their split segments.
+# Keep Linux's existing names so remoteproc, pd-mapper and tqftpserv share the paths.
+for name in modem adsp cdsp venus; do
+  ln -s "$FACTORY_MODEM/$name.mdt" "$PYXIS_FW/$name.mbn"
+done
+for name in modem.b{00..12} modem.b{14..17} modem.b{19..29} adsp.b{00..29} \
+            cdsp.b{00..06} cdsp.b{08,10} venus.b{00..04} \
+            mba.mbn wlanmdsp.mbn qdsp6m.qdb modem_pr; do
+  ln -s "$FACTORY_MODEM/$name" "$PYXIS_FW/$name"
+done
+install -m 644 "$FIRMWARE"/pyxis-phone/*.jsn "$FIRMWARE/cdsp-sirius/cdspr.jsn" "$PYXIS_FW/"
 cp -f $FIRMWARE/touch/st_fts_v521.ftb $FW/st_fts_v521.ftb
 mkdir -p $FW/qcom/sdm710/pyxis/adsp $FW/qcom/sdm710/sirius
 cp -rf $FIRMWARE/dsp-adsp/. $FW/qcom/sdm710/pyxis/adsp/
@@ -91,7 +104,6 @@ cp -f $FIRMWARE/tas2557/tas2557_uCDSP.bin $FW/tas2557_uCDSP.bin
 mkdir -p $FW/ti/tas2557
 cp -f $FIRMWARE/tas2557/tas2557_cal.bin.sirius $FW/ti/tas2557/tas2557_cal.bin
 chmod 644 $FW/qcom/sdm710/pyxis/Global_cal.acdb $FW/qcom/sdm710/sirius/*.acdb $FW/tas2557_uCDSP.bin $FW/ti/tas2557/tas2557_cal.bin
-cp -rf $FIRMWARE/pyxis-phone/. $FW/qcom/sdm710/pyxis/
 cp -f $FIRMWARE/ath10k/board-2.bin.sirius $FW/ath10k/WCN3990/hw1.0/board-2.bin
 cp -f $FIRMWARE/ath10k/firmware-5.bin.WCN3990 $FW/ath10k/WCN3990/hw1.0/firmware-5.bin
 cp -f $FIRMWARE/ath10k/wlanmdsp.mbn.WCN3990 $FW/ath10k/WCN3990/hw1.0/wlanmdsp.mbn
@@ -115,9 +127,7 @@ check_md5 $FW/qcom/a630_sqe.fw 9f2540d789d9fd4699a566d97fcabded
 check_md5 $FW/qcom/a630_gmu.bin ab20135f7adf48e0f344282a37da80e4
 check_md5 $FW/ath10k/WCN3990/hw1.0/board-2.bin 63bb8000fe1f64cdecee79076c6d5bc0
 check_md5 $FW/qca/crbtfw21.tlv a590087df8f7ba34053956e9b5243bc9
-check_md5 $FW/qcom/sdm710/pyxis/venus.mbn 9ca486b43f891d38ccb68e72ee40bfab
 check_md5 $FW/qcom/sdm710/pyxis/ipa_fws.mbn 4f3c8cac8e681948b1a3235163a3fa9f
-check_md5 $FW/qcom/sdm710/pyxis/cdsp.mbn d0e3a4a90d75d5600b90adeb218595da
 check_md5 $FW/qca/crnv21.bin 3947c734ced07630d9c2c4ba48f72157
 
 echo "=== glue: kernel-coupled userspace layer ==="
@@ -165,7 +175,7 @@ bash "$DISTRO/kernel/gen-glue-manifest.sh" "$GLUE" "$STAGE/glue/manifest"
 chmod 644 "$STAGE/glue/manifest"
 du -sh "$STAGE/glue"
 
-echo "=== boot payload for U-Boot (vendor /boot) ==="
+echo "=== boot payload for U-Boot (system /boot) ==="
 PAYLOAD=$STAGE/boot
 mkdir -p $PAYLOAD/dtb $PAYLOAD/extlinux $PAYLOAD/efi
 KIMG=$KERNEL_SRC/arch/arm64/boot/Image
@@ -197,22 +207,25 @@ fi
 
 echo "=== mkfs $OUT ($IMG_SIZE) ==="
 mkdir -p "$(dirname "$OUT")"
+IMG_TMP="$(mktemp)"
 # The staging tree is root-owned (see chown above), so mkfs must run as root
 # too; mke2fs -d as a user refuses to write root-owned inodes.
 if [ "$(id -u)" -eq 0 ]; then
-    "$MKFS" -d "$STAGE" -L "$IMG_LABEL" "$OUT" "$IMG_SIZE" >/dev/null
-    e2fsck -n -f "$OUT" >/dev/null
+    "$MKFS" -d "$STAGE" -L "$IMG_LABEL" "$IMG_TMP" "$IMG_SIZE" >/dev/null
+    e2fsck -n -f "$IMG_TMP" >/dev/null
 else
-    sudo -n "$MKFS" -d "$STAGE" -L "$IMG_LABEL" "$OUT" "$IMG_SIZE" >/dev/null
-    sudo -n e2fsck -n -f "$OUT" >/dev/null
-    sudo -n chown "$(id -u):$(id -g)" "$OUT"
+    sudo -n "$MKFS" -d "$STAGE" -L "$IMG_LABEL" "$IMG_TMP" "$IMG_SIZE" >/dev/null
+    sudo -n e2fsck -n -f "$IMG_TMP" >/dev/null
+    sudo -n chown "$(id -u):$(id -g)" "$IMG_TMP"
 fi
+chmod 644 "$IMG_TMP"
+mv -f -- "$IMG_TMP" "$OUT"
+IMG_TMP=
 # When the build was started through sudo, hand the artifact back to the
 # invoking user: a root-owned image in build/ blocks later non-root builds,
 # `build.sh clean` and tools that open it as the normal user.
 if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_UID:-}" ]; then
     chown "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$OUT" 2>/dev/null || true
 fi
-md5sum "$OUT"
 ls -lh "$OUT"
 echo KERNEL-IMG-DONE

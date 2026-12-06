@@ -1,0 +1,105 @@
+#!/bin/bash
+# Stage a kernel store image and write it after systemd has stopped using it.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+
+die() { printf 'sirius-kernel-update: %s\n' "$*" >&2; exit 1; }
+
+if [[ $# != 1 || $1 == --help || $1 == -h ]]; then
+  printf 'Usage: sudo %s kernel.img\n' "${0##*/}"
+  [[ $# == 1 ]]
+  exit
+fi
+[[ $EUID == 0 ]] || die 'Run this script with sudo.'
+[[ -f $1 && -r $1 ]] || die 'The input must be a readable image file.'
+image=$(realpath -- "$1")
+target=/dev/mmcblk0p79
+exitrd=/run/initramfs
+initrd=/mnt/sysmod/boot/initrd.cpio.gz
+
+[[ -b $target && $(lsblk -dnro PARTLABEL "$target") == system ]] || die 'Sirius system partition not found.'
+[[ $(findmnt -nro MAJ:MIN --mountpoint /mnt/sysmod) == "$(cat /sys/class/block/mmcblk0p79/dev)" ]] || die 'The system store is not mounted from the expected partition.'
+[[ -r $initrd ]] || die 'The installed system store is missing its initramfs.'
+command -v cpio >/dev/null || die 'Install cpio to extract the shutdown tools from the installed initramfs.'
+
+exec 9>/run/lock/sirius-kernel-update.lock
+flock -n 9 || die 'Another kernel update is being prepared.'
+[[ ! -e $exitrd && ! -L $exitrd ]] || die 'A shutdown initramfs already exists.'
+
+[[ $(blkid -p -o value -s TYPE "$image") == ext4 ]] || die 'Expected the raw ext4 kernel.img.'
+partition_size=$(blockdev --getsize64 "$target")
+image_size=$(stat -c %s -- "$image")
+(( image_size > 0 && image_size <= partition_size )) || die 'Image does not fit the system partition.'
+available=$(df -B1 --output=avail /run | tail -n 1)
+(( image_size + 16 * 1024 * 1024 <= available )) || die 'Insufficient space in /run for the shutdown image.'
+
+stage=$(mktemp -d /run/sirius-kernel-update.XXXXXX)
+cleanup() {
+  if mountpoint -q "$stage/check"; then
+    umount "$stage/check" || return
+  fi
+  rm -rf -- "$stage"
+}
+trap cleanup EXIT
+
+cp --sparse=always -- "$image" "$stage/kernel.img"
+[[ $(stat -c %s "$stage/kernel.img") == "$image_size" ]] || die 'The staged image size changed.'
+
+mkdir "$stage/check"
+mount -t ext4 -o ro,noload,loop,nodev,nosuid,noexec "$stage/kernel.img" "$stage/check"
+for path in boot/Image boot/efi/BOOTAA64.EFI boot/initrd.cpio.gz \
+            boot/dtb/sdm710-xiaomi-sirius.dtb boot/extlinux/extlinux.conf glue/manifest; do
+  [[ -s $stage/check/$path ]] || die "Not a Sirius kernel store: missing $path."
+done
+[[ -d $stage/check/lib/modules && -d $stage/check/lib/firmware ]] || die 'The kernel store is missing modules or firmware.'
+umount "$stage/check"
+rmdir "$stage/check"
+
+# Use the static BusyBox from the running system's initrd. The old root
+# and all its dynamic executables may be unavailable during shutdown.
+gzip -dc -- "$initrd" | cpio --quiet -i --to-stdout 'bin/busybox' './bin/busybox' > "$stage/busybox"
+chmod 755 "$stage/busybox"
+"$stage/busybox" true || die 'Could not extract the shutdown tools.'
+mkdir "$stage/bin"
+mv "$stage/busybox" "$stage/bin/busybox"
+
+cat > "$stage/shutdown" <<'SHUTDOWN'
+#!/bin/busybox sh
+
+log() { printf 'sirius-kernel-update: %s\n' "$*" > /dev/console; }
+reboot_now() { exec /bin/busybox reboot -f; }
+
+case "$1" in
+  reboot) ;;
+  halt) exec /bin/busybox halt -f ;;
+  *) exec /bin/busybox poweroff -f ;;
+esac
+
+target=/dev/mmcblk0p79
+device=$(/bin/busybox cat /sys/class/block/mmcblk0p79/dev) || reboot_now
+if [ ! -b "$target" ] || [ ! -r /proc/self/mountinfo ] || [ ! -s /kernel.img ]; then
+  log 'The target or staged image is unavailable. Skipping update.'
+  reboot_now
+fi
+# The system store also supplies bind mounts for firmware and modules.
+# A matching device number at any mountpoint means it is still in use.
+if ! /bin/busybox awk -v device="$device" '$3 == device { in_use = 1 } END { exit in_use }' /proc/self/mountinfo; then
+  log 'The system partition is still mounted. Skipping update.'
+  reboot_now
+fi
+
+log 'Writing system image. Keep the device powered on.'
+if /bin/busybox dd if=/kernel.img of="$target" bs=4M conv=fsync; then
+  log 'System image written. Rebooting.'
+else
+  log 'Writing system failed. Fastboot recovery may be required.'
+fi
+reboot_now
+SHUTDOWN
+chmod 755 "$stage/shutdown"
+mv -T -- "$stage" "$exitrd"
+stage=$exitrd
+printf 'Kernel update staged. Rebooting to install it on system.\n'
+systemctl reboot
+trap - EXIT
