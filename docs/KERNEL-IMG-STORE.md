@@ -4,7 +4,7 @@
 
 | 分区 | 设备 / 挂载点 | 镜像 | 内容 |
 |---|---|---|---|
-| `system` | `/dev/mmcblk0p79`（`sirius_vendor`，`sysmod_part=`）→ `/mnt/sysmod`（`ro`） | `build/kernel.img`（ext4 192 MiB，首启扩满） | 内核 `Image`/dtb/initrd、模块、固件、设备耦合 userspace（`glue/`） |
+| `system` | `/dev/mmcblk0p79`（`sirius_vendor`，`sysmod_part=`）→ `/mnt/sysmod`（`ro`） | `build/kernel.img`（原始 ext4，导出时按内容缩容，首启扩满） | 内核 `Image`/dtb/initrd、模块、固件、设备耦合 userspace（`glue/`） |
 | `userdata` | `/dev/mmcblk0p81` → `/` | `build/debian-trixie-sirius-{server,gnome}-*.simg` | Debian trixie、GNOME/Orbital、flavor 策略、用户数据 |
 
 ## 1. 边界判据
@@ -88,6 +88,7 @@ fastboot flash system kernel.img && fastboot reboot
 ```
 
 - 设备端运行 `sudo /mnt/sysmod/glue/scripts/sirius-kernel-update /path/to/kernel.img`。脚本在 `/run` 准备原始 ext4 镜像，由 systemd 关机阶段进入内存中的 exitrd，确认 `system` 及其绑定挂载已卸载后写入 `system`，再重启。单分区升级中途断电时可用 Fastboot 恢复。
+- `./build.sh kernel` 打包完成后用 `resize2fs -M` 缩小导出的 ext4 镜像。指定 `IMG_SIZE` 可导出固定大小。首次启动时，initrd 会在挂载前把文件系统扩到整个 `system` 分区。
 - `build/kernel.img` 归还给调用者所有。rootfs 树与 `workspace/build/base` 属 root。
 - **升级兼容**：`旧 rootfs + 新 system` 通常安全（旧 `/etc` 同名覆盖优先）；`新 rootfs + 旧 system` **会坏**（缺 `glue/run`、tmpfiles 等）。首次引入 glue 的版本（2026-11-15 起）须两边同批刷写。
 

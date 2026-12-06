@@ -24,7 +24,7 @@
 #   KERNEL_SRC  built kernel tree (default: <distro>/kernel/linux-sirius)
 #   INITRD      packed initramfs (default: <distro>/workspace/build/initrd.cpio.gz)
 #   OUT         output image (default: <distro>/build/kernel.img, gitignored)
-#   IMG_SIZE    ext4 size (default: 192M)
+#   IMG_SIZE    fixed ext4 size override (default: shrink to fit at export)
 #   IMG_LABEL   fs label (default: sirius_vendor)
 #   ARCH / CROSS_COMPILE / DEPMOD / MKFS as usual.
 set -e
@@ -32,7 +32,7 @@ DISTRO="$(cd "$(dirname "$0")/.." && pwd)"
 KERNEL_SRC=${KERNEL_SRC:-$DISTRO/kernel/linux-sirius}
 FIRMWARE=$DISTRO/firmware
 OUT=${OUT:-$DISTRO/build/kernel.img}
-IMG_SIZE=${IMG_SIZE:-192M}
+IMG_SIZE=${IMG_SIZE:-}
 IMG_LABEL=${IMG_LABEL:-sirius_vendor}
 ARCH=${ARCH:-arm64}
 case "$(uname -m)" in
@@ -206,17 +206,29 @@ else
     sudo -n chown -R 0:0 "$STAGE" 2>/dev/null || { echo "failed to chown $STAGE (need root)"; exit 1; }
 fi
 
-echo "=== mkfs $OUT ($IMG_SIZE) ==="
+format_opts=()
+staging_size="$IMG_SIZE"
+if [ -z "$staging_size" ]; then
+    # 4 KiB blocks avoid the inflated minimum reported for small-block ext4.
+    # Use a small journal for the normally read-only system store.
+    format_opts=(-b 4096 -T default -J size=4)
+    staging_size=384M
+fi
+echo "=== mkfs $OUT ($staging_size before export) ==="
 mkdir -p "$(dirname "$OUT")"
 IMG_TMP="$(mktemp)"
 # The staging tree is root-owned (see chown above), so mkfs must run as root
 # too; mke2fs -d as a user refuses to write root-owned inodes.
-if [ "$(id -u)" -eq 0 ]; then
-    "$MKFS" -d "$STAGE" -L "$IMG_LABEL" "$IMG_TMP" "$IMG_SIZE" >/dev/null
-    e2fsck -n -f "$IMG_TMP" >/dev/null
-else
-    sudo -n "$MKFS" -d "$STAGE" -L "$IMG_LABEL" "$IMG_TMP" "$IMG_SIZE" >/dev/null
-    sudo -n e2fsck -n -f "$IMG_TMP" >/dev/null
+as_root=()
+if [ "$(id -u)" -ne 0 ]; then
+    as_root=(sudo -n)
+fi
+"${as_root[@]}" "$MKFS" "${format_opts[@]}" -d "$STAGE" -L "$IMG_LABEL" "$IMG_TMP" "$staging_size" >/dev/null
+if [ -z "$IMG_SIZE" ]; then
+    "${as_root[@]}" resize2fs -M "$IMG_TMP"
+fi
+"${as_root[@]}" e2fsck -n -f "$IMG_TMP" >/dev/null
+if [ "${#as_root[@]}" -ne 0 ]; then
     sudo -n chown "$(id -u):$(id -g)" "$IMG_TMP"
 fi
 chmod 644 "$IMG_TMP"
