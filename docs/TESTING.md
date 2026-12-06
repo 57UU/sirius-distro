@@ -31,8 +31,7 @@ QRTR modem 和 uim-watch 就绪（最多 120s）。已就绪时零等待，避�
 - **电源/温度/zram**：电池电量、充电器节点、Type-C PD 控制器、thermal zone、zram swap
 - **其他**：系统时间（RTC 未同步则 SKIP）、USB RNDIS（非 gadget 模式 SKIP）
 
-已知不支持的项目只 SKIP 不 FAIL：光感/距感（SSC 未注册）、`adsprpcd-audiopd`
-（已知 auto-restart 基线，音频实际正常）。
+光感和距感尚未注册到 SSC，自检会显示 SKIP。`adsprpcd-audiopd` 应保持 active。
 
 ## --full 额外内容（都需要外部条件）
 

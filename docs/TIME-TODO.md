@@ -1,6 +1,8 @@
 # 时间/RTC TODO（Linux 掉时间，U-Boot 正常）
 
-## 现象
+两个 rootfs flavor 都安装 `fake-hwclock`，由它定时及关机保存时间。`rtc-pm8xxx` 通过 `systemd-modules-load` 提前加载，`sirius-clock-restore.service` 在模块加载完成后重新恢复保存的时间，避免 PMIC RTC 注册时将时间拨回 1970 年。联网后的校时由 `systemd-timesyncd` 负责。
+
+## 修复前的现象
 
 - U-Boot 屏右上角有时钟显示（直接读 PMIC RTC 硬件），硬件时钟是走的。
 - Linux 每次重启掉回 1970（如文件时间戳 `Jan 2`、journal 时间错乱），靠 NTP 对时后才正常。

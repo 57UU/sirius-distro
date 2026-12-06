@@ -1,0 +1,7 @@
+[Match]
+Driver=g_ether
+
+[Link]
+# The initrd already configures this live RNDIS interface and its address.
+NamePolicy=keep
+MACAddressPolicy=none

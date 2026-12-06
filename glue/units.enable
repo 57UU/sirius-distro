@@ -3,6 +3,7 @@
 # systemd then gets the .wants symlinks from /run/systemd/generator, so an
 # enablement change only needs a new system.img (never a rootfs reflash).
 sirius-glue-setup.service        sysinit.target
+sirius-clock-restore.service    sysinit.target
 adsprpcd-audiopd.service        multi-user.target
 adsprpcd-rootpd.service         multi-user.target
 sirius-sensors.service          multi-user.target
