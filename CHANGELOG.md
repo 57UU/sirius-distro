@@ -11,14 +11,22 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.0...HEAD)
 
+### 新增
+
+- system: **手机端内核升级**：下载 `kernel.img` 到手机后，可用 `sirius-kernel-update` 在本机重启并应用更新，无需连接电脑或进入 Fastboot。 [升级用法](docs/KERNEL-IMG-STORE.md#6-构建升级与刷机)
+
 ### 变更
 
 - kernel: **内核升级到 7.3.7**：合入上游稳定版补丁，WiFi、蓝牙、音频、USB、文件系统等子系统带来多项 Bug 与安全修复。
+- system: **内核镜像下载体积减小**：实测 `kernel.img` 从 384 MiB 降至约 135 MiB。基带、音频 DSP、计算 DSP 和视频固件改从手机的原厂 `modem` 分区只读加载，安装时请保留该分区的原厂内容。
 
 ### 修复
 
 - kernel: **USB 实时输入功率不再显示为 0**：修复充满电或未处于电池充电状态时，`pm660-charger` 和 `sensors` 把 USB 输入电压、电流直接显示为 0 的问题，只要插着电源即可实时查看输入功率。
 - kernel: **USB-C 大电流与 PD 限流真正生效**：修复切换到 Type-C 协商大电流或设置输入限流时硬件未脱离 500mA 默认模式的问题，支持按 PD 协商结果进入大电流供电（受线材压降影响时仍由硬件 AICL 自动保护）。
+- kernel: **音频后台服务稳定启动**：修复音频 DSP 服务启动后反复退出、自动重启的问题。
+- rootfs: **离线重启后可恢复时间**：默认安装 `fake-hwclock`，开机恢复上次保存的时间，联网后继续通过 NTP 校准。
+- system: **开关机报错修复**：SIM 热插拔监视器在基带就绪后启动，关机时模块目录可正常卸载。同时修复音频规则、日志目录和 USB/WiFi 配置的开机告警。
 
 ## [3.0](https://github.com/57UU/sirius-distro/compare/v2.1...v3.0) - 2026-11-22
 
