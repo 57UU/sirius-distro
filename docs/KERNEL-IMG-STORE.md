@@ -31,6 +31,7 @@
    | rootfs 底座 | glue 调用方式 |
    |---|---|
    | `systemd` / `udev` / `kmod` / `coreutils` / `util-linux` / `procps` | generator、rules/link/modules-load、设备脚本工具链 |
+   | `systemd-timesyncd` | 保存时间与 NTP 校时。glue 将启动顺序放在 PMIC RTC 模块之后。 |
    | `qrtr-tools`（`qrtr-ns`） / `tqftpserv` / `rmtfs` | `adsprpcd-*`、`pd-mapper`、`sirius-sensors`、`sirius-modem-uim*` 依赖与 drop-in |
    | `BlueZ` / `NetworkManager` / `ModemManager`+`libqmi-utils` | `bt-addr`、`sirius-bt-*`、`sirius-wifi-auto`、`sirius-modem-uim`、`glue/run` 配置 |
    | `ALSA`（`alsaucm`） / `PipeWire`（`pw-cli`、wireplumber） | `sirius-audio-init`、`sirius-audio-refresh` |
