@@ -62,5 +62,5 @@
 
 ## 8. e2 固化记录（2026-10-02，用户已批准，未 commit）
 
-- 改动（3 改 + 本文档）：`firmware/ath10k/board-2.bin.sirius` 28 条目中仅 `variant=xiaomi_sirius` 的 payload 由 `bdwlan.bin` 换成 `bdf_e2.bin`（md5 `4002bddb…`→`63bb8000fe1f…`，与手机实测 358M 的版本逐字节一致，容器其余 27 条＋头部未动）；`firmware/MANIFEST.sha256` 同步新 sha256（`3f1c7301…`，全量 `sha256sum -c` 通过）；`kernel/build-kernel-img.sh:72` 门禁 md5 同步更新。
+- 改动（3 改 + 本文档）：`firmware/ath10k/board-2.bin.sirius` 28 条目中仅 `variant=xiaomi_sirius` 的 payload 由 `bdwlan.bin` 换成 `bdf_e2.bin`（md5 `4002bddb…`→`63bb8000fe1f…`，与手机实测 358M 的版本逐字节一致，容器其余 27 条＋头部未动）；`firmware/MANIFEST.sha256` 同步新 sha256（`3f1c7301…`，全量 `sha256sum -c` 通过）；构建时使用的 MD5 同步更新，现位于 `kernel/build-kernel-img.py` 的 `FIRMWARE_MD5`。
 

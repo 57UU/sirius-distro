@@ -19,6 +19,7 @@ initrd.cpio.gz
 *.dtb
 
 workspace/
+__pycache__/
 
 # ide
 .vscode/

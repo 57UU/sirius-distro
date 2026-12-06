@@ -9,15 +9,15 @@ firmware/   设备固件
 rootfs/     rootfs 烘焙：overlay（开机会拷进 / 的文件）+ 构建脚本
 src/        自研源码（sirius-remodeset）；第三方源码只留获取说明
 orbital/    上游仪表盘（获取说明，用于server系统的简易管理GUI）
-kernel/     内核区：build-kernel-img.sh（system 分区仓库打包）+ linux-sirius/（上游内核submodule，57UU/linux-sirius feat/sirius-7.3，需git submodule update --init）
-glue/       内核/设备耦合 userspace 层（unit/脚本/设备守护二进制/私有运行库/Sensor Core 配置/自检脚本/udev/模块加载/ALSA UCM/运行期配置/manifest）：随 kernel.img 打进 system 分区，升级内核相关服务只刷 system
+kernel/     内核区：build-kernel-img.py（system 镜像打包）+ linux-sirius/（上游内核submodule，57UU/linux-sirius feat/sirius-7.3，需git submodule update --init）
+glue/       内核/设备耦合 userspace 层（unit/脚本/设备守护二进制/私有运行库/Sensor Core 配置/自检脚本/udev/模块加载/ALSA UCM/运行期配置/manifest）：随内核镜像打进 system 分区，升级内核相关服务只刷 system
 docs/       相关文档以及一些修复经验
 ```
 制作过程：https://blog.57u.tech/2026/03/18/install-linux-on-android-device-mi8se/
 
 # 刷机指南
-在Release中下载boot,kernel.img以及rootfs(debian-xxx)镜像。
-解锁bootloader并进入fastboot模式
+从正式 Release 下载 `boot.img`、`kernel.tar.xz` 和 rootfs 镜像（`debian-xxx`）。
+解锁 bootloader 并进入 Fastboot 模式。
 
 ## step1: 刷写 U-Boot（boot 分区）
 ```bash
@@ -26,21 +26,14 @@ fastboot flash boot boot.img
 ```
 需要清空dtbo，启动连才会加载boot中的设备树
 
-## step2：刷写 system（kernel.img）
+## step2：刷写 system（内核镜像）
 
-内核模块、设备固件，以及随内核走的设备耦合层都在 system 分区，刷入：
+system 分区包含内核模块、设备固件和设备耦合层。先解包，再刷入 `.img`。
 
 ```bash
+tar -xf kernel.tar.xz
 fastboot flash system kernel.img
 ```
-
-已经运行 Sirius 的手机可以在本机升级。下载 `kernel.img` 到手机，运行下面的命令，设备会重启并写入 `system`。
-
-```sh
-sudo /mnt/sysmod/glue/scripts/sirius-kernel-update ~/Downloads/kernel.img
-```
-
-从旧版首次使用时，可单独下载 [升级脚本](glue/scripts/sirius-kernel-update)，安装 `cpio`，再用 `sudo bash sirius-kernel-update kernel.img`。发布文件 `debian-*.simg` 对应下一节的 `userdata` 安装流程。initrd 从原厂 `modem` 只读加载基带、ADSP、CDSP 和 Venus 的固件镜像。
 
 ## step3：刷写 rootfs.img
 解压出simg文件
@@ -54,6 +47,26 @@ fastboot reboot
 刷完后，使用fastboot reboot重启，可能会有假死的状态，请耐心等待，避免eMMC还没完成写入。
 
 default password is 1234.
+
+## Update
+
+设备层（system分区）已与 rootfs（userdata分区） 解耦。因此升级时只需重刷 system 分区。
+
+为了进一步简化升级流程，我们提供了升级脚本，脚本会查询 GitHub 的最新正式 Release：
+
+
+```sh
+sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py
+```
+
+离线升级时，用 `-f` 指定本地文件，支持tar归档与img格式。
+
+```sh
+sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.tar.xz
+# sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.img
+```
+
+旧系统首次升级时，下载升级脚本并运行 `sudo python3 sirius-kernel-update.py `。 [升级脚本](glue/scripts/sirius-kernel-update.py)
 
 # status
 
@@ -133,15 +146,15 @@ charging / battery profile / SMB1355: see `docs/CHARGING.md`.
 ```bash
 ./build.sh initrd        # initramfs  -> workspace/build/initrd.cpio.gz
 ./build.sh boot          # U-Boot     -> build/boot.img
-./build.sh kernel        # 模块+固件+glue -> build/kernel.img（需先 initrd）
+./build.sh kernel        # 生成 build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz（需先 initrd）
 ./build.sh rootfs-gnome  # GNOME rootfs -> build/debian-trixie-sirius-gnome-<日期时间>.simg
 ./build.sh rootfs-server # server rootfs -> build/debian-trixie-sirius-server-<日期时间>.simg
 ./build.sh rootfs-gnome --no-tmp # 改用 workspace/build/rootfs/，保留工作树
 ./build.sh all           # initrd -> boot -> kernel -> 两个 rootfs
-./build.sh clean         # 清 workspace/build/（中间产物；build/ 下的 img/simg 不动）
+./build.sh clean         # 清理 workspace/build/ 下的中间产物
 ```
 
-`kernel` 目标需要 `patchelf`、`file` 和 NOPASSWD sudo（镜像里的 glue 必须是 root 所有）。
+`kernel` 目标需要 `patchelf`、GNU `tar` 和 `xz`，并须通过 `sudo ./build.sh kernel` 或免密 sudo 取得 root 权限。镜像里的 glue 必须是 root 所有。
 system 分区在 ABI 层面只依赖 rootfs 的 glibc（≥2.38）和 glib 家族，见
 [docs/KERNEL-IMG-STORE.md](docs/KERNEL-IMG-STORE.md) §4。
 
@@ -151,7 +164,7 @@ system 分区在 ABI 层面只依赖 rootfs 的 glibc（≥2.38）和 glib 家�
 
 `/tmp` 是 tmpfs 时可减少包安装的同步写盘等待；GNOME 构建和打包同时占用约 8–10 GiB，
 
-内核 Image/dtb 先在 `kernel/linux-sirius/` 里 `make`，`./build.sh kernel` 只做 system 分区镜像。
+先在 `kernel/linux-sirius/` 里运行 `make` 构建内核 Image/dtb，再运行 `./build.sh kernel` 生成 system 分区镜像及发布归档。
 
 
 # Acknowledgements
@@ -176,7 +189,7 @@ initrd userspace: busybox
 本仓库本身是一个系统集成与构建编排工程（mere aggregation）。
 
 - **本仓库原创内容（MIT License）**：  
-  仓库中原创的构建脚本（`build.sh`、`rootfs/`、`kernel/build-kernel-img.sh`）、自研工具与脚本（`src/`、`glue/scripts/`）、systemd units、配置文件及文档（`docs/`、`README.md`）均采用 [MIT License](LICENSE) 开源。本仓库仅对各组件进行镜像打包与编排，不与 GPL 组件构成代码级派生关系，因此本仓库原创部分按 MIT 独立授权。
+  仓库中原创的构建脚本（`build.sh`、`rootfs/`、`kernel/build-kernel-img.py`）、自研工具与脚本（`src/`、`glue/scripts/`）、systemd units、配置文件及文档（`docs/`、`README.md`）均采用 [MIT License](LICENSE) 开源。本仓库仅对各组件进行镜像打包与编排，不与 GPL 组件构成代码级派生关系，因此本仓库原创部分按 MIT 独立授权。
 - **子模块与第三方开源组件（遵循各自原许可证）**：  
   - `kernel/linux-sirius/`（GPL-2.0）、`uboot/`（GPL-2.0+）、`orbital/orbital-src/`、`boot/initrd/` 等子项目及第三方源码均保留并遵循其原有的开源许可证。
   - `boot/` 与 `glue/bin/`、`glue/lib/` 中包含的第三方预编译二进制/运行库（以及 Release 镜像中的 Debian rootfs 软件包）各自受其上游许可证（如 GPL/LGPL/BSD 等）约束；对应源码可通过本仓库 submodules 或上文 Acknowledgements 中的上游仓库获取。

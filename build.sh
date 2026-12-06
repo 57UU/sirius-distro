@@ -1,6 +1,6 @@
 #!/bin/bash
 # build.sh: sirius-distro 统一构建入口。
-#   最终产物(.img/.simg) -> build/          （入库约定：img/simg 放 build/）
+#   最终产物（.img/.simg/内核 .tar.xz） -> build/
 #   rootfs 临时构建/打包 -> /tmp/（默认；--no-tmp 改用 workspace/build/）
 #   base、其他中间产物及日志 -> workspace/build/ （.gitignore 已忽略 workspace/）
 #   主机架构自适应：aarch64 原生（无需 qemu）；其余交叉（rootfs 需 qemu-user + binfmt）。
@@ -8,12 +8,12 @@
 # 用法:
 #   ./build.sh initrd        initramfs -> workspace/build/initrd.cpio.gz
 #   ./build.sh boot          U-Boot    -> build/boot.img（中间件 workspace/build/uboot/）
-#   ./build.sh kernel        模块+固件+内核耦合 glue -> build/kernel.img（需先 ./build.sh initrd；
-#                            镜像里的 glue 必须是 root 所有，所以需要 root/NOPASSWD sudo）
+#   ./build.sh kernel        模块+固件+glue -> build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz
+#                            需先 ./build.sh initrd。打包需要 GNU tar、xz 和 root/NOPASSWD sudo。
 #   ./build.sh rootfs-gnome  构建+打包 GNOME rootfs（需 sudo + SIRIUS_BASE）
 #   ./build.sh rootfs-server 构建+打包 server rootfs（需 sudo + SIRIUS_BASE）
 #   ./build.sh all           依次 initrd -> boot -> kernel -> rootfs-gnome -> rootfs-server
-#   ./build.sh clean         清 workspace/build/（中间产物；build/ 下的 img/simg 不动）
+#   ./build.sh clean         清理 workspace/build/ 下的中间产物
 #
 # 参数（可以放在目标前或后，仅影响 rootfs 目标及 all 中的 rootfs 阶段）:
 #   --tmp        在 /tmp 下建立独立的临时 rootfs 构建目录（默认）
@@ -22,6 +22,7 @@
 #
 # 环境变量:
 #   OUT_DIR      最终产物目录（默认 <repo>/build）
+#   OUT          覆盖 kernel 目标的镜像路径，归档随镜像输出到同一目录
 #   SCRATCH      中间产物目录（默认 <repo>/workspace/build）
 #   TAG          rootfs 镜像版本后缀（默认 date +%Y%m%d-%H%M）
 #   SIRIUS_BASE  原始 trixie arm64 树（默认 $SCRATCH/base；rootfs 目标必需）
@@ -126,8 +127,7 @@ cmd_boot() {
 
 cmd_kernel() {
   test -f "$SCRATCH/initrd.cpio.gz" || { echo "缺 $SCRATCH/initrd.cpio.gz，先 ./build.sh initrd"; exit 1; }
-  bash "$DISTRO/kernel/build-kernel-img.sh"      # OUT 默认已是 build/kernel.img
-  fix_owner "$OUT_DIR/kernel.img"
+  python3 "$DISTRO/kernel/build-kernel-img.py"
 }
 
 cmd_rootfs() {                                    # $1 = gnome | server

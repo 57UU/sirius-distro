@@ -12,7 +12,7 @@ sdm710 venus（`aa00000.video-codec`），固件 + 驱动 + 硬件三层已通�
 
 原理：驱动 `venus_load_fw` 调 `qcom_mdt_load(dev, mdt, fwname, ...)`，`fwname` 按 DT 的 `firmware-name`（`qcom/sdm710/pyxis/venus.mbn`）取头文件，再推导 `.bXX` 分段；上游 Debian 包 `.mdt`/`.mbn` 即同一文件两名，改名与上游一致。
 
-目标路径 `/lib/firmware/qcom/sdm710/pyxis/venus.{mbn,b00-b04}`，安装行在 `kernel/build-kernel-img.sh`。
+目标路径 `/lib/firmware/qcom/sdm710/pyxis/venus.{mbn,b00-b04}`，由 `kernel/build-kernel-img.py` 的 `stage_firmware()` 布置。
 
 ## 2. 验证结论
 

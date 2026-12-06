@@ -13,12 +13,13 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ### 新增
 
-- system: **手机端内核升级**：下载 `kernel.img` 到手机后，可用 `sirius-kernel-update` 在本机重启并应用更新，无需连接电脑或进入 Fastboot。 [升级用法](docs/KERNEL-IMG-STORE.md#6-构建升级与刷机)
+- system: **手机端内核升级**：`sirius-kernel-update.py` 可从 GitHub 查询并下载新版本，也可用 `-f` 指定本地文件。在线升级优先使用 `.tar.xz`，其次是其他 tar 归档，最后是原始 `.img`。确认后可以立即重启或稍后手动重启来应用更新。
+  在手机上运行 `sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py` 查询并准备升级。 [升级用法](docs/KERNEL-IMG-STORE.md#6-构建升级与刷机)
 
 ### 变更
 
 - kernel: **内核升级到 7.3.7**：合入上游稳定版补丁，WiFi、蓝牙、音频、USB、文件系统等子系统带来多项 Bug 与安全修复。
-- system: **内核镜像下载体积减小**：实测 `kernel.img` 从 384 MiB 降至约 135 MiB。基带、音频 DSP、计算 DSP 和视频固件改从手机的原厂 `modem` 分区只读加载，安装时请保留该分区的原厂内容。
+- system: **原始内核镜像体积减小**：实测原始 ext4 镜像从 384 MiB 降至约 135 MiB。基带、音频 DSP、计算 DSP 和视频固件改从手机的原厂 `modem` 分区只读加载，安装时请保留该分区的原厂内容。
 
 ### 修复
 
