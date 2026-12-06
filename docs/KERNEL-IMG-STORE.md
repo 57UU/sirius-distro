@@ -4,7 +4,7 @@
 
 | 分区 | 设备 / 挂载点 | 镜像 | 内容 |
 |---|---|---|---|
-| `system` | `/dev/mmcblk0p79`（`sirius_vendor`，`sysmod_part=`）→ `/mnt/sysmod`（`ro`） | `build/kernel.img`（ext4 256 MiB，首启扩满） | 内核 `Image`/dtb/initrd、模块、固件、设备耦合 userspace（`glue/`） |
+| `system` | `/dev/mmcblk0p79`（`sirius_vendor`，`sysmod_part=`）→ `/mnt/sysmod`（`ro`） | `build/kernel.img`（ext4 192 MiB，首启扩满） | 内核 `Image`/dtb/initrd、模块、固件、设备耦合 userspace（`glue/`） |
 | `userdata` | `/dev/mmcblk0p81` → `/` | `build/debian-trixie-sirius-{server,gnome}-*.simg` | Debian trixie、GNOME/Orbital、flavor 策略、用户数据 |
 
 ## 1. 边界判据
@@ -75,6 +75,8 @@ glue/
 2. initrd 将原厂 `modem`（默认 `mmcblk0p76`，可通过 `modem_part=` 指定）只读挂到 `/mnt/sirius-modem`，固件目录中的链接指向原厂 `image/`。随后 bind `lib/modules/<uname -r>` 和 `lib/firmware` 至新根。蓝牙 NVM 继续从 `persist` 取本机地址。
 3. `switch_root` 后 systemd 调 stub → 生成器生成 unit → `sirius-glue-setup.service` 准备 `/run` 配置与工厂 MAC drop-in。
 4. 排查日志：`dmesg | grep -E "sysmod|sirius-glue"`、`journalctl -b -u sirius-glue-setup`。
+
+`/boot/Image` 和 `/boot/efi/BOOTAA64.EFI` 是同一个 ext4 文件的两个硬链接，分别供 extlinux 和 EFI 加载。
 
 ## 6. 构建、升级与刷机
 

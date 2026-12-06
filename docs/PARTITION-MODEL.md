@@ -93,7 +93,7 @@ ROM / XBL / ABL                    固定入口，只认 boot 分区
 | 抽象概念 | sirius 实现 |
 |---|---|
 | `boot` | `build/boot.img`（U-Boot）刷 `boot` 分区；需 `fastboot erase dtbo` |
-| `system`（store） | `mmcblk0p79`，label `sirius_vendor`，`build/kernel.img`（ext4 256 MiB） |
+| `system`（store） | `mmcblk0p79`，label `sirius_vendor`，`build/kernel.img`（ext4 192 MiB） |
 | store 布局 | `/boot`、`/lib/modules/<ver>`、`/lib/firmware`、`/glue` |
 | `userdata` | `mmcblk0p81`，f2fs label `rootfs`，`*.simg`（5G，首启扩满） |
 | cmdline 单一来源 | `boot/bootargs` → U-Boot `efi_args` + `/boot/extlinux/extlinux.conf` |

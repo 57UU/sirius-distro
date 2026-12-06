@@ -24,7 +24,7 @@
 #   KERNEL_SRC  built kernel tree (default: <distro>/kernel/linux-sirius)
 #   INITRD      packed initramfs (default: <distro>/workspace/build/initrd.cpio.gz)
 #   OUT         output image (default: <distro>/build/kernel.img, gitignored)
-#   IMG_SIZE    ext4 size (default: 256M)
+#   IMG_SIZE    ext4 size (default: 192M)
 #   IMG_LABEL   fs label (default: sirius_vendor)
 #   ARCH / CROSS_COMPILE / DEPMOD / MKFS as usual.
 set -e
@@ -32,7 +32,7 @@ DISTRO="$(cd "$(dirname "$0")/.." && pwd)"
 KERNEL_SRC=${KERNEL_SRC:-$DISTRO/kernel/linux-sirius}
 FIRMWARE=$DISTRO/firmware
 OUT=${OUT:-$DISTRO/build/kernel.img}
-IMG_SIZE=${IMG_SIZE:-256M}
+IMG_SIZE=${IMG_SIZE:-192M}
 IMG_LABEL=${IMG_LABEL:-sirius_vendor}
 ARCH=${ARCH:-arm64}
 case "$(uname -m)" in
@@ -182,8 +182,9 @@ KIMG=$KERNEL_SRC/arch/arm64/boot/Image
 KDTB=$KERNEL_SRC/arch/arm64/boot/dts/qcom/sdm710-xiaomi-sirius.dtb
 test -f "$KIMG" || { echo "missing kernel Image $KIMG (build kernel first?)"; exit 1; }
 test -f "$KDTB" || { echo "missing dtb $KDTB"; exit 1; }
-cp -f "$KIMG" $PAYLOAD/Image
-cp -f "$KIMG" $PAYLOAD/efi/BOOTAA64.EFI # EFI trial: Image is PE/COFF stub, bootefi loads it directly; GRUB replaces this file later
+cp -f "$KIMG" "$PAYLOAD/Image"
+# The ARM64 Image is also a PE/COFF EFI executable. Use one inode for both boot paths.
+ln "$PAYLOAD/Image" "$PAYLOAD/efi/BOOTAA64.EFI"
 cp -f "$KDTB" $PAYLOAD/dtb/sdm710-xiaomi-sirius.dtb
 # initrd is a build intermediate (workspace/build/initrd.cpio.gz), not in build/.
 INITRD=${INITRD:-${SCRATCH:-$DISTRO/workspace/build}/initrd.cpio.gz}
