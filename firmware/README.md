@@ -20,9 +20,8 @@
 | ath10k/firmware-5.bin.WCN3990 | WCN3990主固件索引 60B, md5 d16e3444... | /lib/firmware/ath10k/WCN3990/hw1.0/firmware-5.bin (缺它则ath10k_snoc bind后无wlan0) | Debian trixie firmware-atheros 20250410-2 |
 | ath10k/wlanmdsp.mbn.WCN3990 | WCN3990主固件 3.7M, md5 259b4f9e... | /lib/firmware/ath10k/WCN3990/hw1.0/wlanmdsp.mbn | 同上 |
 | qca/crnv21.bin.sirius | QCA BT NVM 4587B，tag2烤BD 02:57:55:08:5E:02，md5 3947c734... | /lib/firmware/qca/crnv21.bin（此前rm掉，缺省地址5A:AD且mgmt写不上；此NVM开机即带地址） | linux-firmware原版crnv21改tag2字节 |
-| ath10k/sirius-bdwlan/ | 原厂WLAN校准35个(bdwlan.*/bdf_*.bin) | 同上生成用料,不直接装机 | 手机modem分区image/原样拷出,2026-09-18 |
 | acdb/Forte_Global_cal.acdb | 音频全局校准 26K | /lib/firmware/qcom/sdm710/pyxis/Global_cal.acdb (DT qcom,acdb-name 指定, q6core必需) | stock vendor V11.0.1.0 / AndroidBlobs sirius-user-9-9.8.22 |
-| acdb/Forte/ | 原厂ACDB全套 (含Speaker/Handset/Headset) | /lib/firmware/qcom/sdm710/sirius/ (预留) | stock vendor etc/acdbdata/Forte/ 原样 |
+| acdb/Forte/ | 原厂ACDB全套 (7个 `.acdb`，含Speaker/Handset/Headset) | /lib/firmware/qcom/sdm710/sirius/ (预留) | stock vendor etc/acdbdata/Forte/ 原样 |
 | acdb/adsp_avs_config.acdb | AVS配置 700B | /lib/firmware/qcom/sdm710/pyxis/adsp/adsp_avs_config.acdb | stock vendor etc/acdbdata/ 原样 |
 | rfsa-adsp/ | stock rfsa sensor/BT音频 23文件 | /lib/firmware/qcom/sdm710/pyxis/adsp/ (与 `/mnt/sirius-dsp/adsp/` 36个软链联合装机共60文件) | vendor/lib/rfsa/adsp/ 原样 |
 | tas2557/tas2557_uCDSP.bin | 功放DSP固件 23K (PPC SmartAmp) | /lib/firmware/tas2557_uCDSP.bin (缺则enable失败) | stock vendor V12.5.1.0 aac/goer版md5相同 |
