@@ -70,11 +70,23 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(result.returncode, status)
             self.assertIn(UPDATER.name, result.stdout + result.stderr)
 
+    def test_version_normalisation(self):
+        self.assertEqual(str(update.Version.parse("v3.1")), "3.1.0")
+        self.assertEqual(str(update.Version.parse("3.0+")), "3.0.0+")
+        self.assertIsNone(update.Version.parse("unknown"))
+        for left, right in (("v3.1", "3.1.0"), ("3.1", "v3.1"), ("3.1.0", "3.1")):
+            with self.subTest(left=left, right=right):
+                self.assertTrue(update.Version.matches(left, right))
+        for left, right in (("3.1", "3.1+"), ("3.1", "3.2"), ("unknown", "3.1"), ("unknown", "unknown")):
+            with self.subTest(left=left, right=right):
+                self.assertEqual(update.Version.matches(left, right), left == right)
+
     def test_release_selection(self):
         base = "https://github.com/57UU/sirius-distro/releases/download/v3.1/"
         cases = [
             (("kernel-3.1.img", "kernel-3.1.tar.gz", "kernel.tar.xz", "kernel-3.1.tar.xz"), "kernel-3.1.tar.xz"),
             (("kernel-legacy.img", "kernel.img", "kernel-3.1.img"), "kernel-3.1.img"),
+            (("kernel-3.1.img", "kernel-3.1.0.tar.xz"), "kernel-3.1.0.tar.xz"),
         ]
         for suffix in (".tar.gz", ".tgz", ".tar.bz2", ".tar.zst", ".tar"):
             name = f"kernel-3.1{suffix}"
@@ -88,22 +100,29 @@ class UpdaterTests(unittest.TestCase):
                 request.assert_called_once_with("https://api.github.com/repos/57UU/sirius-distro/releases/latest")
 
     def test_no_arguments_when_current(self):
-        with (patch.object(update, "read_version", return_value="v3.1"),
-              patch.object(update, "latest_release", return_value=("v3.1", None)),
-              patch.object(update, "confirm") as confirm,
-              contextlib.redirect_stdout(io.StringIO()) as output):
-            self.assertEqual(update.main([]), 0)
-        confirm.assert_not_called()
-        self.assertIn("This version is already installed.", output.getvalue())
+        for current, tag in (("v3.1", "v3.1"), ("v3.1", "v3.1.0"), ("3.1.0", "v3.1")):
+            with (self.subTest(current=current, tag=tag),
+                  patch.object(update, "read_version", return_value=current),
+                  patch.object(update, "latest_release", return_value=(tag, None)),
+                  patch.object(update, "confirm") as confirm,
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                self.assertEqual(update.main([]), 0)
+            confirm.assert_not_called()
+            self.assertIn("This version is already installed.", output.getvalue())
 
     def test_download_checks_size(self):
         asset = update.Asset("kernel.img", 5, "https://example.invalid/kernel.img")
         destination = self.root / "download"
-        with patch.object(update, "request", return_value=io.BytesIO(b"image")):
+        output = io.StringIO()
+        with (patch.object(update, "request", return_value=io.BytesIO(b"image")),
+              contextlib.redirect_stdout(output)):
             update.download(asset, destination)
         self.assertEqual(destination.read_bytes(), b"image")
+        self.assertIn("100% 5B/5B at ", output.getvalue())
+        self.assertIn("/s", output.getvalue())
         for body, message in ((b"img", "ended early"), (b"images", "exceeded")):
             with (self.subTest(body=body), patch.object(update, "request", return_value=io.BytesIO(body)),
+                  contextlib.redirect_stdout(io.StringIO()),
                   self.assertRaisesRegex(update.UpdateError, message)):
                 update.download(asset, destination)
 
@@ -227,6 +246,10 @@ class StagingTests(unittest.TestCase):
                 self.assertEqual(("systemctl", "reboot") in self.commands, choice == "y")
                 shutil.rmtree(self.exitrd)
                 self.commands.clear()
+
+    def test_equivalent_release_tag_is_accepted(self):
+        self.stage(release_tag="v3.1.0")
+        self.assertEqual((self.exitrd / "kernel.img").read_bytes(), b"image")
 
     def test_rejections_unmount_and_clean_stage(self):
         self.missing_file = "boot/Image"

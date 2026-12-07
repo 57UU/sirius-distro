@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from urllib.request import Request, urlopen
 
 
@@ -39,6 +40,7 @@ REQUIRED_FILES = (
     "glue/manifest",
 )
 KERNEL_MEMBER = re.compile(r"(?:^|/)[^/]*kernel[^/]*\.img$", re.IGNORECASE)
+VERSION_PATTERN = re.compile(r"v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?P<suffix>[^\d\s][\w.+/-]*)?")
 CHUNK_SIZE = 1024 * 1024
 RUN_RESERVE = 16 * CHUNK_SIZE
 
@@ -87,9 +89,41 @@ class Asset:
     url: str = ""
 
 
+@dataclass(frozen=True)
+class Version:
+    """A release version normalised to d.d.d plus an optional suffix, so 3.1 equals 3.1.0."""
+
+    numbers: tuple[int, int, int]
+    suffix: str = ""
+
+    @classmethod
+    def parse(cls, label):
+        match = VERSION_PATTERN.fullmatch(label)
+        if match is None:
+            return None
+        return cls(tuple(int(part or 0) for part in match.groups()[:3]), match.group("suffix") or "")
+
+    @classmethod
+    def matches(cls, left, right):
+        """Compare two labels; unparsable ones such as "unknown" fall back to exact text."""
+        parsed = (cls.parse(left), cls.parse(right))
+        if parsed[0] is None or parsed[1] is None:
+            return left == right
+        return parsed[0] == parsed[1]
+
+    def __str__(self):
+        return ".".join(str(number) for number in self.numbers) + self.suffix
+
+
 def archive_suffix(name):
     name = name.lower()
     return next((suffix for suffix in ARCHIVE_SUFFIXES if name.endswith(suffix)), "")
+
+
+def asset_version(name, suffix):
+    """The version part of a kernel-<version><suffix> asset name, or None."""
+    stem = name.lower()[: -len(suffix)]
+    return stem[len("kernel-"):] if stem.startswith("kernel-") else None
 
 
 def version_label(raw):
@@ -134,7 +168,8 @@ def latest_release():
         images = [asset for asset in assets if asset["name"].lower().endswith(suffix)]
         if not images:
             continue
-        versioned = [asset for asset in images if asset["name"].lower() == f"kernel-{version}{suffix}"]
+        versioned = [asset for asset in images
+                     if (label := asset_version(asset["name"], suffix)) and Version.matches(label, version)]
         plain = [asset for asset in images if asset["name"].lower() == f"kernel{suffix}"]
         candidates = versioned or plain or images
         if len(candidates) != 1:
@@ -149,6 +184,9 @@ def latest_release():
 
 def download(asset, destination):
     remaining = asset.size
+    started = time.monotonic()
+    interactive = sys.stdout.isatty()
+    decile = 0
     with request(asset.url) as response, destination.open("wb") as output:
         while remaining:
             chunk = response.read(min(remaining, CHUNK_SIZE))
@@ -156,8 +194,20 @@ def download(asset, destination):
                 raise UpdateError("The kernel image download ended early.")
             output.write(chunk)
             remaining -= len(chunk)
+            done = asset.size - remaining
+            elapsed = time.monotonic() - started
+            speed = int(done / elapsed) if elapsed else 0
+            line = (f"{done * 100 // asset.size:3d}% {display_size(done)}/{display_size(asset.size)} "
+                    f"at {display_size(speed)}/s")
+            if interactive:
+                print(f"\r{line}", end="", flush=True)
+            elif done * 10 // asset.size > decile:
+                print(line, flush=True)
+            decile = done * 10 // asset.size
         if response.read(1):
             raise UpdateError("The kernel image download exceeded its expected size.")
+    if interactive:
+        print(flush=True)
 
 
 def copy_image(source, destination, limit):
@@ -324,7 +374,7 @@ def validate_image(image, mountpoint, release_tag):
         if not version_path.resolve().is_relative_to(mountpoint):
             raise UpdateError("The staged version file points outside the kernel store.")
         version = read_version(version_path)
-        if release_tag and version != "unknown" and version != release_tag:
+        if release_tag and version != "unknown" and not Version.matches(version, release_tag):
             raise UpdateError(f"Image version {version} does not match GitHub release {release_tag}.")
     finally:
         subprocess.run(("umount", mountpoint), check=True)
@@ -465,7 +515,7 @@ def main(args):
         except (UpdateError, OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as error:
             raise UpdateError(f"GitHub release lookup failed. Use -f for a local image. {error}") from error
         print(f"GitHub release: {tag}")
-        if current != "unknown" and current == tag:
+        if current != "unknown" and Version.matches(current, tag):
             print("This version is already installed.")
             return 0
         if asset is None:
