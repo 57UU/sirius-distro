@@ -98,14 +98,14 @@ sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.tar.xz
 
 ## Sensors
 
-| Sensor        | Status  | Note |
-| ------------- | ------- | ---- |
-| Accelerometer | Working |      |
-| Gyroscope     | Working |      |
-| Magnetometer  | Working |      |
-| Compass       | Working |      |
-| Ambient Light | Working |      |
-| Proximity     | Partial | SSC reports events; libssc fails to unpack tmd2725 message |
+| Sensor        | Status  |
+| ------------- | ------- |
+| Accelerometer | Working |
+| Gyroscope     | Working |
+| Magnetometer  | Working |
+| Compass       | Working |
+| Ambient Light | Working |
+| Proximity     | Working |
 
 ## Boot
 

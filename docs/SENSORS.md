@@ -1,7 +1,6 @@
 # 传感器（Snapdragon Sensor Core）
 
-加速度计、磁力计、指南针已实测可用；陀螺仪走同一 SSC 通道（libssc 的 gyroscope
-接口，本轮未单独测）；光线 / 距离不可用（SSC 里没有注册 `ambient_light`）。
+加速度计、磁力计、指南针、光线传感器与距离传感器已实测可用；陀螺仪走同一 SSC 通道（libssc 的 gyroscope 接口，本轮未单独测）。
 
 ## 架构
 
@@ -54,12 +53,13 @@ unit：`glue/units/sirius-sensors.service`（无 `[Install]`，启用关系在
 sudo ssccli --sensor=accelerometer --timeout=10
 sudo ssccli --sensor=magnetometer  --timeout=10
 sudo ssccli --sensor=compass       --timeout=10
+sudo ssccli --sensor=light         --timeout=10
+sudo ssccli --sensor=proximity     --timeout=10
 # rootfs 不需要建软链，glue 里的依赖库由镜像构建时写入的 RPATH 自动找到；
 # 也可以直接跑 /mnt/sysmod/glue/bin/ssccli。
 ```
 
-`ssccli` 需要访问 `AF_QIPCRTR`（root 下跑最简单）。光感/距感会报 `UNKNOWN`，
-因为 SSC 没有注册这两个 sensor。
+`ssccli` 需要访问 `AF_QIPCRTR`（root 下跑最简单）。距感由本地 `src/libssc/patches/` 补丁兼容 `ams tmd2725` 的 1025 浮点上报格式。
 
 ## 排障
 

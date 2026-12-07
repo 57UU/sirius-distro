@@ -275,7 +275,26 @@ else
     else
         fail "指南针无数据"
     fi
-    skip "光线/距离传感器" "SSC 未注册（硬件不支持）"
+    if out=$(ssc_run light 'Light sensor measurement'); then
+        lux=${out#*: }
+        if printf '%s\n' "$lux" | grep -Eq '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)? Lux$'; then
+            pass "光线传感器 ($lux)"
+        else
+            fail "光线传感器数值异常 (${out:-no data})"
+        fi
+    else
+        fail "光线传感器无数据"
+    fi
+    if out=$(ssc_run proximity 'Proximity sensor measurement'); then
+        state=${out#*: }
+        if [ "$state" = FAR ] || [ "$state" = NEAR ]; then
+            pass "距离传感器 ($state)"
+        else
+            fail "距离传感器状态异常 (${out:-no data})"
+        fi
+    else
+        fail "距离传感器无数据"
+    fi
 fi
 
 section "音频 / 显示 / 输入 / 相机"

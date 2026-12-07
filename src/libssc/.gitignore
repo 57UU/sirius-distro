@@ -1,0 +1,6 @@
+# 上游源码与构建产物不进库，获取与打补丁方式见同目录 README.md。
+*
+!.gitignore
+!README.md
+!patches/
+!patches/*

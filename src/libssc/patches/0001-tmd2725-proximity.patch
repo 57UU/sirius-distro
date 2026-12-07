@@ -1,0 +1,129 @@
+diff --git a/src/libssc-sensor-proximity.c b/src/libssc-sensor-proximity.c
+index fc46408..6e31e98 100644
+--- a/src/libssc-sensor-proximity.c
++++ b/src/libssc-sensor-proximity.c
+@@ -16,7 +16,9 @@
+  * along with this program. If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
++#include <string.h>
+ #include "ssc-common.pb-c.h"
++#include "ssc-sensor-light.pb-c.h"
+ #include "ssc-sensor-proximity.pb-c.h"
+ #include "libssc-client-private.h"
+ #include "libssc-common-private.h"
+@@ -63,6 +65,41 @@ emit_signal (gpointer user_data) {
+ 	return G_SOURCE_REMOVE;
+ }
+ 
++static gboolean
++unpack_float_proximity (const GArray *buf, gboolean *near)
++{
++	const uint8_t *raw = (const uint8_t *) buf->data;
++	SscLightResponse *msg = NULL;
++	guint32 bits;
++	gfloat state;
++
++	if (buf->len < 5 || raw[0] != 0x0D)
++		return FALSE;
++
++	msg = ssc_light_response__unpack (NULL, buf->len, raw);
++	if (msg != NULL) {
++		gboolean ok = (msg->n_intensity >= 1);
++		if (ok)
++			*near = (msg->intensity[0] >= 0.5f);
++		ssc_light_response__free_unpacked (msg, NULL);
++		return ok;
++	}
++
++	/*
++	 * Xiaomi sirius (ams tmd2725) emits two repeated float fields (state: 0.0=FAR,
++	 * 1.0=NEAR; raw ADC) followed by a truncated 2-byte 0x0D <xx> trailer.
++	 */
++	if (buf->len == 12 && raw[5] == 0x0D && raw[10] == 0x0D) {
++		memcpy (&bits, raw + 1, sizeof (bits));
++		bits = GUINT32_FROM_LE (bits);
++		memcpy (&state, &bits, sizeof (state));
++		*near = (state >= 0.5f);
++		return TRUE;
++	}
++
++	return FALSE;
++}
++
+ static void
+ report_received (SSCClient *self, guint32 msg_id, guint64 uid_high, guint64 uid_low, GArray *buf, gpointer user_data)
+ {
+@@ -99,36 +136,46 @@ report_received (SSCClient *self, guint32 msg_id, guint64 uid_high, guint64 uid_
+ 			}
+ 
+ 			ssc_proximity_response__free_unpacked (msg, NULL);
+-		/* xiaomi-davinci uses REPORT_MEASUREMENT and its own proximity response */
++		/*
++		 * Some devices use REPORT_MEASUREMENT (1025) instead of REPORT_MEASUREMENT_PROXIMITY (769):
++		 * either standard float-encoded events (e.g. tmd2725) or xiaomi-davinci's raw struct bytes.
++		 */
+ 		} else if (msg_id == SSC_MSG_REPORT_MEASUREMENT) {
+-			ProximityDataDavinci data;
+-			SscProximityResponseDavinci *msg = ssc_proximity_response_davinci__unpack (NULL, buf->len, (const uint8_t *) buf->data);
+-
+-			if (msg == NULL) {
+-				g_warning ("Failed to unpack Xiaomi Davinci proximity measurement message");
+-				return;
+-			}
++			if (buf->len >= 5 && ((const uint8_t *) buf->data)[0] == 0x0D) {
++				if (!unpack_float_proximity (buf, &near)) {
++					g_warning ("Failed to unpack float proximity measurement message");
++					return;
++				}
++			} else {
++				ProximityDataDavinci data;
++				SscProximityResponseDavinci *msg = ssc_proximity_response_davinci__unpack (NULL, buf->len, (const uint8_t *) buf->data);
++
++				if (msg == NULL) {
++					g_warning ("Failed to unpack Xiaomi Davinci proximity measurement message");
++					return;
++				}
++
++				if (msg->data->len != sizeof(ProximityDataDavinci)) {
++					/* Not observed and unlikely to ever happen due to reserved fields in the data struct */
++					ssc_proximity_response_davinci__free_unpacked (msg, NULL);
++					return;
++				}
++
++				memcpy(&data, msg->data->data, sizeof(ProximityDataDavinci));
++
++				switch ((int)data.near) {
++					case SSC_SENSOR_PROXIMITY_NEAR:
++						near = true;
++						break;
++					case SSC_SENSOR_PROXIMITY_FAR:
++						near = false;
++						break;
++					default:
++						g_assert_not_reached ();
++				}
+ 
+-			if (msg->data->len != sizeof(ProximityDataDavinci)) {
+-				/* Not observed and unlikely to ever happen due to reserved fields in the data struct */
+ 				ssc_proximity_response_davinci__free_unpacked (msg, NULL);
+-				return;
+ 			}
+-
+-			memcpy(&data, msg->data->data, sizeof(ProximityDataDavinci));
+-
+-			switch ((int)data.near) {
+-				case SSC_SENSOR_PROXIMITY_NEAR:
+-					near = true;
+-					break;
+-				case SSC_SENSOR_PROXIMITY_FAR:
+-					near = false;
+-					break;
+-				default:
+-					g_assert_not_reached ();
+-			}
+-
+-			ssc_proximity_response_davinci__free_unpacked (msg, NULL);
+ 		} else {
+ 			return;
+ 		}
