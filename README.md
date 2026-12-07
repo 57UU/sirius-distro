@@ -24,7 +24,7 @@ docs/       相关文档以及一些修复经验
 fastboot erase dtbo
 fastboot flash boot boot.img
 ```
-需要清空dtbo，启动连才会加载boot中的设备树
+需要清空dtbo，bootloader才会加载boot中的设备树
 
 ## step2：刷写 system（内核镜像）
 
