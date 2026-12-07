@@ -183,6 +183,43 @@ rm "$PERSIST/wlan_mac.bin"
 setup_runtime
 check "missing factory data removes previous drop-in" test ! -e "$DROP"
 
+# ---- 7. module-store drop-in must reach the versioned mount unit -----------
+# The initrd bind-mounts /usr/lib/modules/<kver>, so the real unit is
+# usr-lib-modules-<escaped kver>.mount and its name changes with every kernel.
+# The store ships a prefix drop-in (usr-lib-modules-.mount.d/), which systemd
+# applies to every mount unit under that path.  The generic dropin check above
+# only proves the generator created the symlink, so verify systemd really
+# consumes the directory: an unknown key placed in a probe drop-in is reported
+# by systemd-analyze only when the directory is actually loaded for that unit.
+if command -v systemd-analyze >/dev/null && command -v systemd-escape >/dev/null; then
+    PREFIX_DIR=$OUT/usr-lib-modules-.mount.d
+    if [ ! -d "$PREFIX_DIR" ]; then
+        bad "module-store prefix drop-in directory missing from generator output"
+    else
+        check "module-store drop-in orders the mount before udevd" \
+            grep -qx 'Before=systemd-udevd.service' "$PREFIX_DIR/20-sirius-udev.conf"
+        for kver in 7.3.7-sdm670+ 6.1.0 5.10.0-rc1; do
+            unit=$(systemd-escape -p "/usr/lib/modules/$kver").mount
+            PROBE=$TMP/prefix-probe
+            rm -rf "$PROBE"
+            mkdir -p "$PROBE"
+            cp -a "$PREFIX_DIR" "$PROBE/"
+            printf '[Unit]\nDescription=module store probe\n\n[Mount]\nWhat=/dev/null\nWhere=/usr/lib/modules/%s\nType=none\nOptions=bind,ro\n' \
+                "$kver" > "$PROBE/$unit"
+            printf '[Unit]\nBogusKeyFromProbe=1\n' > "$PROBE/usr-lib-modules-.mount.d/90-probe.conf"
+            # Control: a drop-in directory that is not a name prefix of the
+            # unit must stay invisible, otherwise the probe proves nothing.
+            mkdir -p "$PROBE/zzz.mount.d"
+            printf '[Unit]\nBogusKeyFromControl=1\n' > "$PROBE/zzz.mount.d/90-control.conf"
+            out=$(SYSTEMD_UNIT_PATH="$PROBE" systemd-analyze verify "$unit" 2>&1 || true)
+            check "prefix drop-in applied to $unit" \
+                grep -q 'BogusKeyFromProbe' <<<"$out"
+            check "non-prefix drop-in ignored for $unit" \
+                sh -c '! grep -q BogusKeyFromControl <<<"$1"' _ "$out"
+        done
+    fi
+fi
+
 echo
 echo "test-glue: $pass passed, $fail failed"
 test "$fail" -eq 0

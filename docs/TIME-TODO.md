@@ -1,6 +1,8 @@
 # 时间/RTC TODO（Linux 掉时间，U-Boot 正常）
 
-## 现象
+两个 rootfs flavor 自带 `systemd-timesyncd`。它定期把时间保存在 `/var/lib/systemd/timesync/clock`。`system` 镜像提前加载 `rtc-pm8xxx`，并让 `systemd-timesyncd` 在模块加载完成后再启动，这样 PMIC RTC 写入旧时间后，服务仍能从保存记录恢复时间。联网后由同一个服务校时。
+
+## 修复前的现象
 
 - U-Boot 屏右上角有时钟显示（直接读 PMIC RTC 硬件），硬件时钟是走的。
 - Linux 每次重启掉回 1970（如文件时间戳 `Jan 2`、journal 时间错乱），靠 NTP 对时后才正常。
@@ -11,7 +13,7 @@
 1. `ls /sys/class/rtc/`、`timedatectl status`、`dmesg | grep -i rtc`：确认 rtc 设备、时区/NTP 状态、驱动 probe 日志。
 2. 查 DT：`pmic@2` 下 rtc 节点 `status` 是否 okay（`sirius-sdm710.dts` 及 `pm660.dtsi` 引用）。
 3. 查内核配置：`CONFIG_RTC_DRV_QPNP`（qpnp-rtc）是否编进/模块，`/lib/modules` 里有没有 `rtc-qpnp.ko`。
-4. 查用户态：`systemd-timesyncd` 是否启用、有无 `fake-hwclock`（无网环境保底时间）。
+4. 查用户态：`systemd-timesyncd` 是否启用、是否在 RTC 模块后启动，以及 `/var/lib/systemd/timesync/clock` 的保存时间。
 
 ## 实测结论（2026-10-20，已排除软件层）
 
@@ -32,7 +34,7 @@
 ## 修复方向（只剩 B 可用）
 
 - ~~A：让内核 RTC 生效（DT + 驱动）~~ —— 见上，PMIC 拒绝，不可行。
-- B：用户态兜底：`fake-hwclock`（关机存时间、开机恢复）+ timesyncd 配好 NTP 源。
+- B：由 `systemd-timesyncd` 定期保存时间、在 RTC 初始化后恢复，并在联网时校时。
 
 ## 验收
 

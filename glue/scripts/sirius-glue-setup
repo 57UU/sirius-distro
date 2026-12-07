@@ -58,6 +58,34 @@ while read -r kind dest src; do
 done < "$GLUE/manifest"
 mv -f "$STATE/links.new" "$STATE/links"
 
+# alsa-utils 1.2.14 ships two `alsa_restore_go` labels and omits the
+# `alsa_restore_std` target. Generate an override only for that layout.
+alsa_vendor=/usr/lib/udev/rules.d/90-alsa-restore.rules
+alsa_fixed=$STATE/90-alsa-restore.rules
+alsa_override=$RUN/udev/rules.d/90-alsa-restore.rules
+if [ -L "$alsa_override" ] && [ "$(readlink "$alsa_override")" = "$alsa_fixed" ]; then
+    rm -f "$alsa_override"
+fi
+if [ -f "$alsa_vendor" ] && [ ! -e "$alsa_override" ] && [ ! -L "$alsa_override" ] &&
+    awk '
+        /^LABEL="alsa_restore_go"$/ && ++go == 2 { $0 = "LABEL=\"alsa_restore_std\"" }
+        /^LABEL="alsa_restore_std"$/ { std++ }
+        /GOTO="alsa_restore_std"/ { goto_std++ }
+        { print }
+        END { if (go != 2 || std != 1 || !goto_std) exit 1 }
+    ' "$alsa_vendor" > "$alsa_fixed"; then
+    mkdir -p "${alsa_override%/*}"
+    ln -s "$alsa_fixed" "$alsa_override"
+fi
+
+# This vendor tmpfiles rule only sets a Btrfs attribute. Skip it on F2FS.
+journal_fs=$(findmnt -nro FSTYPE -T /var/log/journal || findmnt -nro FSTYPE -T /var/log || true)
+journal_nocow=$RUN/tmpfiles.d/journal-nocow.conf
+if [ "$journal_fs" = f2fs ] && [ ! -e "$journal_nocow" ] && [ ! -L "$journal_nocow" ]; then
+    mkdir -p "${journal_nocow%/*}"
+    ln -s /dev/null "$journal_nocow"
+fi
+
 # A missing/invalid factory address leaves the system image's fallback MAC.
 rm -f "$DROP"
 persist=${SIRIUS_GLUE_PERSIST_ROOT:-}

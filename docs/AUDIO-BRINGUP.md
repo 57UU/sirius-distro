@@ -34,6 +34,8 @@ kernel (cmdline root=mmcblk0p81)
 
 验证：干净 reboot 后 140s+ 零 DOG，APR 齐（q6core/AFE/ASM/ADM/voice）。
 
+Audio PD 通过 ADSP FastRPC 节点的 `memory-region` 使用独立的 8 MiB 远端堆。缺少该预留区时，FastRPC 创建静态 Audio PD 返回 `ENOMEM`，`adsprpcd-audiopd` 随后反复退出。Sirius 设备树预留这块内存并将访问权交给原厂配置中的 LPASS 和 ADSP heap VMID。
+
 ## 4. 声卡与喇叭（Phase B，已完成）
 
 - 机器驱动：移植 sdm670-mainline 的 sdm660-internal.c（只改 7.x API 名 + remove 改 void），compatible qcom,sdm660-internal-sndcard。DT 修三处：sound 去 cdc_pdm_default（gpio18-20 被相机 CCI 占，pinctrl 静默失败是之前最大坑）、删第 6 条 DMIC 路由（widget 不存在）、spk_amp 改 ti,tas2557 + 真供电。

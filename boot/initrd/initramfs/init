@@ -47,6 +47,16 @@ bind_sysmod() {
         fi
     fi
     if [ -d "$_root/mnt/sysmod/lib/firmware" ]; then
+        if [ -L "$_root/mnt/sysmod/lib/firmware/qcom/sdm710/pyxis/modem.mbn" ]; then
+            _modem_part="$(get_cmdline_param modem_part)"
+            _modem_dev="/dev/${_modem_part:-mmcblk0p76}"
+            mkdir -p "$_root/mnt/sirius-modem"
+            if mount -t vfat -o ro,nodev,nosuid,noexec "$_modem_dev" "$_root/mnt/sirius-modem"; then
+                echo "sysmod: mounted factory modem firmware from $_modem_dev" > /dev/kmsg
+            else
+                echo "sysmod: factory modem firmware unavailable on $_modem_dev" > /dev/kmsg
+            fi
+        fi
         mkdir -p "$_root/lib/firmware"
         if mount -o bind "$_root/mnt/sysmod/lib/firmware" "$_root/lib/firmware" 2>/dev/null; then
             echo "sysmod: bound firmware" > /dev/kmsg

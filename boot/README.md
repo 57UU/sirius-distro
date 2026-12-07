@@ -11,5 +11,5 @@
   `/boot/efi/BOOTAA64.EFI` + `/boot/initrd.cpio.gz` + `/boot/dtb/sdm710-xiaomi-sirius.dtb`；
   失败回落到 sysboot 读 `/boot/extlinux/extlinux.conf`（本目录的同名文件是其模板）。
 - **内核命令行唯一来源是本目录的 `bootargs`**：`build.sh boot` 把它替换进 U-Boot 默认环境的
-  `efi_args`，`build-kernel-img.sh` 把它替换进 `extlinux.conf` 的 `@BOOTARGS@`。改 root/分区参数只改这里。
+  `efi_args`，`build-kernel-img.py` 把它替换进 `extlinux.conf` 的 `@BOOTARGS@`。改 root/分区参数只改这里。
 - `initrd/`：initramfs 源（RNDIS 早联网 + 挂载 rootfs/system 后 switch_root，打包进 system 分区 /boot）。

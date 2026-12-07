@@ -9,16 +9,28 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 本文档格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 本项目遵循[语义化版本规范](https://semver.org/spec/v2.0.0.html)。
 
-## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.0...HEAD)
+## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.1...HEAD)
+
+## [3.1](https://github.com/57UU/sirius-distro/compare/v3.0...v3.1) - 2026-12-07
+
+### 新增
+
+- system: **手机端内核升级**：`sirius-kernel-update.py` 可从 GitHub 查询并下载新版本，也可用 `-f` 指定本地文件。在线升级优先使用 `.tar.xz`，其次是其他 tar 归档，最后是原始 `.img`。确认后可以立即重启或稍后手动重启来应用更新。
+  在手机上运行 `sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py` 查询并准备升级。 [升级用法](docs/KERNEL-IMG-STORE.md#6-构建升级与刷机)
 
 ### 变更
 
-- kernel: **内核升级到 7.3.7**：合入上游稳定版补丁，WiFi、蓝牙、音频、USB、文件系统等子系统带来多项 Bug 与安全修复。
+- kernel: **内核升级到 7.3.8**：合入上游稳定版补丁，WiFi、蓝牙、音频、USB、文件系统等子系统带来多项 Bug 与安全修复。
+- system: **原始内核镜像体积减小**：实测原始 ext4 镜像从 384 MiB 降至约 135 MiB。基带、音频 DSP、计算 DSP 和视频固件改从手机的原厂 `modem` 分区只读加载，安装时请保留该分区的原厂内容。
 
 ### 修复
 
 - kernel: **USB 实时输入功率不再显示为 0**：修复充满电或未处于电池充电状态时，`pm660-charger` 和 `sensors` 把 USB 输入电压、电流直接显示为 0 的问题，只要插着电源即可实时查看输入功率。
 - kernel: **USB-C 大电流与 PD 限流真正生效**：修复切换到 Type-C 协商大电流或设置输入限流时硬件未脱离 500mA 默认模式的问题，支持按 PD 协商结果进入大电流供电（受线材压降影响时仍由硬件 AICL 自动保护）。
+- kernel: **音频后台服务稳定启动**：修复音频 DSP 服务启动后反复退出、自动重启的问题。
+- system: **离线重启后可恢复时间**：RTC 初始化后，用系统自带的时间同步服务恢复上次保存的时间，联网后继续通过 NTP 校准。
+- system: **开关机报错修复**：SIM 热插拔监视器在基带就绪后启动，关机时模块目录可正常卸载。同时修复音频规则、日志目录和 USB/WiFi 配置的开机告警。
+- system: **环境光传感器可用**：环境光传感器现可正常读取实时照度（Lux）；距离传感器底层已正常上报事件，暂待用户态解包适配。
 
 ## [3.0](https://github.com/57UU/sirius-distro/compare/v2.1...v3.0) - 2026-11-22
 

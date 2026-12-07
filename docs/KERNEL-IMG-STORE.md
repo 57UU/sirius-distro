@@ -1,15 +1,15 @@
-# system / userdata 分区解耦（kernel.img ↔ rootfs）
+# system / userdata 分区解耦（内核镜像 ↔ rootfs）
 
 本项目将硬件侧与发行版侧拆为两个可独立升级的镜像（抽象模型见 [PARTITION-MODEL.md](PARTITION-MODEL.md)）：
 
 | 分区 | 设备 / 挂载点 | 镜像 | 内容 |
 |---|---|---|---|
-| `system` | `/dev/mmcblk0p79`（`sirius_vendor`，`sysmod_part=`）→ `/mnt/sysmod`（`ro`） | `build/kernel.img`（ext4 384M，首启扩满） | 内核 `Image`/dtb/initrd、模块、固件、设备耦合 userspace（`glue/`） |
+| `system` | `/dev/mmcblk0p79`（`sirius_vendor`，`sysmod_part=`）→ `/mnt/sysmod`（`ro`） | `build/kernel-<版本>.img`（原始 ext4，导出时按内容缩容，首启扩满） | 内核 `Image`/dtb/initrd、模块、固件、设备耦合 userspace（`glue/`） |
 | `userdata` | `/dev/mmcblk0p81` → `/` | `build/debian-trixie-sirius-{server,gnome}-*.simg` | Debian trixie、GNOME/Orbital、flavor 策略、用户数据 |
 
 ## 1. 边界判据
 
-| 放 `glue/`（随 `kernel.img`） | 留 `rootfs/overlay/` 或发行版包 |
+| 放 `glue/`（随内核镜像） | 留 `rootfs/overlay/` 或发行版包 |
 |---|---|
 | 与内核/驱动/固件/QRTR/FastRPC 耦合的 unit、脚本、二进制 | 发行版包、Orbital/GNOME、桌面与用户策略 |
 | 设备 udev 规则、模块加载、tmpfiles、ALSA UCM、Sensor Core 配置 | **flavor 策略**（server/gnome 行为不同的配置，如 logind 电源键） |
@@ -31,6 +31,8 @@
    | rootfs 底座 | glue 调用方式 |
    |---|---|
    | `systemd` / `udev` / `kmod` / `coreutils` / `util-linux` / `procps` | generator、rules/link/modules-load、设备脚本工具链 |
+   | `python3` / `e2fsprogs` | `sirius-kernel-update.py` 和本地 ext4 版本读取 |
+   | `systemd-timesyncd` | 保存时间与 NTP 校时。glue 将启动顺序放在 PMIC RTC 模块之后。 |
    | `qrtr-tools`（`qrtr-ns`） / `tqftpserv` / `rmtfs` | `adsprpcd-*`、`pd-mapper`、`sirius-sensors`、`sirius-modem-uim*` 依赖与 drop-in |
    | `BlueZ` / `NetworkManager` / `ModemManager`+`libqmi-utils` | `bt-addr`、`sirius-bt-*`、`sirius-wifi-auto`、`sirius-modem-uim`、`glue/run` 配置 |
    | `ALSA`（`alsaucm`） / `PipeWire`（`pw-cli`、wireplumber） | `sirius-audio-init`、`sirius-audio-refresh` |
@@ -60,7 +62,7 @@ glue/
 
 ## 4. 运行库与打包策略
 
-- **RPATH 代替 `LD_LIBRARY_PATH`**：`kernel/build-kernel-img.sh` 打包时用 `patchelf` 给 staging 树 ELF 写 RPATH（`bin` → `$ORIGIN/../lib`，`lib` → `$ORIGIN`），不污染 unit 内 `exec` 的 rootfs 程序（`iw`/`bluetoothctl` 等）。新增库需放实名 SONAME `.so` 进 `glue/lib`，刷机后用 `ldd /mnt/sysmod/glue/bin/* | grep 'not found'` 自检。
+- **RPATH 代替 `LD_LIBRARY_PATH`**：`kernel/build-kernel-img.py` 打包时用 `patchelf` 给 staging 树 ELF 写 RPATH（`bin` → `$ORIGIN/../lib`，`lib` → `$ORIGIN`），不污染 unit 内 `exec` 的 rootfs 程序（`iw`/`bluetoothctl` 等）。新增库需放实名 SONAME `.so` 进 `glue/lib`，刷机后用 `ldd /mnt/sysmod/glue/bin/* | grep 'not found'` 自检。
 - **manifest schema v1**：支持 `abi`、`unit`、`dropin`、`wants`、`run` 五类指令（未知行记日志忽略）；生成器只写 `/run/systemd/generator/`，`sirius-glue-setup.service` 负责 `/run/` 配置（重跑时依 `/run/sirius-glue/links` 清理旧链接）。
 - **永不阻塞启动**：glue/manifest 缺失、ABI 不符或 stub 不可执行时，写 `/dev/kmsg` 后 `exit 0`（设备服务降级，SSH 仍可用）。
 - **特殊规则**：
@@ -72,9 +74,11 @@ glue/
 ## 5. 启动链
 
 1. initrd `find_sysmod_dev` 定位 `/dev/mmcblk0p79`（`sysmod_part=` 可覆盖）→ `expand-part` → `mount -o ro` → `mount --move` 至 `/mnt/sysmod`。
-2. bind `lib/modules/<uname -r>`、`lib/firmware` 至新根；initrd 仅处理蓝牙 NVM，不再写 `/etc` WiFi `.link`。
+2. initrd 将原厂 `modem`（默认 `mmcblk0p76`，可通过 `modem_part=` 指定）只读挂到 `/mnt/sirius-modem`，固件目录中的链接指向原厂 `image/`。随后 bind `lib/modules/<uname -r>` 和 `lib/firmware` 至新根。蓝牙 NVM 继续从 `persist` 取本机地址。
 3. `switch_root` 后 systemd 调 stub → 生成器生成 unit → `sirius-glue-setup.service` 准备 `/run` 配置与工厂 MAC drop-in。
 4. 排查日志：`dmesg | grep -E "sysmod|sirius-glue"`、`journalctl -b -u sirius-glue-setup`。
+
+`/boot/Image` 和 `/boot/efi/BOOTAA64.EFI` 是同一个 ext4 文件的两个硬链接，分别供 extlinux 和 EFI 加载。
 
 ## 6. 构建、升级与刷机
 
@@ -82,16 +86,23 @@ glue/
 ./build.sh initrd
 ./build.sh kernel            # 需要 root（NOPASSWD sudo 或 sudo ./build.sh kernel）
 bash scripts/test-glue.sh    # 离线回归测试
-fastboot flash system kernel.img && fastboot reboot
+python3 -B scripts/test-kernel-update.py  # 升级器离线测试
+# 刷机前将 <版本> 替换为构建产物的实际版本号。
+fastboot flash system build/kernel-<版本>.img && fastboot reboot
 ```
 
-- 产物 `build/kernel.img`（384M）归还给调用者所有；rootfs 树与 `workspace/build/base` 属 root。
+- 设备端运行 `sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py` 查询 GitHub 最新正式 Release，或加 `-f` 指定本地 `.img` 或 tar 归档。在线升级优先选择 `.tar.xz`，其次是 `.tar.gz`、`.tgz`、`.tar.bz2`、`.tar.zst` 和 `.tar`，最后是原始 `.img`。Python 缺少 Zstandard 支持时，`.tar.zst` 需要 GNU `tar` 和 `zstd`。选择 `n` 取消，`y` 准备后立即重启，`l` 准备后等待手动重启。待更新状态放在 `/run`，适用于当前开机后的下一次正常重启。
+- systemd 关机阶段进入内存中的 exitrd，确认 `system` 及其绑定挂载已卸载后写入 `system`，再重启。单分区升级中途断电时可用 Fastboot 恢复。
+- 镜像基础版本取 `CHANGELOG.md` 最新的数字版本标题。`Unreleased` 有变更条目时，文件名和镜像内版本都追加 `+`（如 `kernel-3.0+.img`、`kernel-3.0+.tar.xz` 和 `v3.0+`）。缺少版本文件的旧镜像显示 `unknown`。正式发布前将变更归入新版本条目，重新构建，默认上传 `kernel-<版本>.tar.xz`。
+- `./build.sh kernel` 直接生成 `build/kernel-<版本>.img` 和 `build/kernel-<版本>.tar.xz`。归档通过 GNU `tar` 和并行 `xz` 生成，顶层仅包含镜像文件。指定 `OUT` 时，归档随镜像输出到同一目录。Fastboot 刷机使用解包后的 `.img`。
+- `./build.sh kernel` 打包完成后用 `resize2fs -M` 缩小导出的 ext4 镜像。指定 `IMG_SIZE` 可导出固定大小。首次启动时，initrd 会在挂载前把文件系统扩到整个 `system` 分区。
+- 镜像和归档的权限均为 `0644`。通过 `sudo ./build.sh kernel` 构建时，两者的属主和属组均归还给调用者。rootfs 树与 `workspace/build/base` 属 root。
 - **升级兼容**：`旧 rootfs + 新 system` 通常安全（旧 `/etc` 同名覆盖优先）；`新 rootfs + 旧 system` **会坏**（缺 `glue/run`、tmpfiles 等）。首次引入 glue 的版本（2026-11-15 起）须两边同批刷写。
 
 ## 7. 验收清单
 
 ```bash
-# 构建侧：bash scripts/test-glue.sh；挂载 kernel.img 确认 root:root、0600、RUNPATH=$ORIGIN/../lib
+# 构建侧：bash scripts/test-glue.sh；挂载 build/kernel-<版本>.img 确认 root:root、0600、RUNPATH=$ORIGIN/../lib
 # 设备侧：
 uname -r; ls /lib/modules/$(uname -r) | head
 cat /proc/mounts | grep sysmod              # 期望 ro 且无 noexec

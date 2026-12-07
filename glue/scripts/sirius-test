@@ -159,7 +159,7 @@ else
 fi
 
 section "glue 服务"
-for u in adsprpcd-rootpd pd-mapper sirius-sensors sirius-bt-watch \
+for u in adsprpcd-rootpd adsprpcd-audiopd pd-mapper sirius-sensors sirius-bt-watch \
          sirius-modem-uim-watch sirius-zram bluetooth NetworkManager ModemManager; do
     check "$u active" systemctl is-active --quiet "$u"
 done
@@ -178,7 +178,7 @@ for t in sirius-modem-uim.timer sirius-wifi-auto.timer; do
 done
 
 # main daemons must run from the system partition
-for u in adsprpcd-rootpd pd-mapper sirius-sensors; do
+for u in adsprpcd-rootpd adsprpcd-audiopd pd-mapper sirius-sensors; do
     pid=$(systemctl show -p MainPID --value "$u" 2>/dev/null)
     exe=$(readlink "/proc/$pid/exe" 2>/dev/null || true)
     case "$exe" in
@@ -186,9 +186,6 @@ for u in adsprpcd-rootpd pd-mapper sirius-sensors; do
         *) fail "$u 没有从 glue 运行 (exe=${exe:-?})" ;;
     esac
 done
-
-# known pre-existing baseline: audiopd restarts and holds no PID
-skip "adsprpcd-audiopd" "已知基线：auto-restart（音频实际正常）"
 
 section "运行时配置（glue 初始化服务）"
 for f in /run/udev/rules.d/70-sirius-bt.rules \

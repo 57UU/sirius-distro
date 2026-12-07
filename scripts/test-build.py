@@ -1,15 +1,24 @@
 #!/usr/bin/env python3
 """Test build paths and failure cleanup without apt, sudo privileges or mounts."""
+import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
+import sys
+import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 SCRATCH = REPO / "workspace/build/tmp"
+KERNEL_SPEC = importlib.util.spec_from_file_location("sirius_build_kernel_img", REPO / "kernel/build-kernel-img.py")
+kernel_build = importlib.util.module_from_spec(KERNEL_SPEC)
+with patch.object(sys, "dont_write_bytecode", True):
+    KERNEL_SPEC.loader.exec_module(kernel_build)
 
 BUILD_STUB = '''#!/bin/bash
 set -eu
@@ -166,6 +175,59 @@ esac
                 r = self.run_build(*args)
                 self.assertEqual(r['result'].returncode, code)
                 self.assertIsNone(r['work'])
+
+
+class KernelArchiveTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix='build-kernel-', dir=SCRATCH)
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def test_archive_replaces_previous_file_and_contains_only_image(self):
+        for directory, image_name, archive_name in (
+            ('build', 'kernel-3.1+.img', 'kernel-3.1+.tar.xz'),
+            ('custom output', 'sirius test.img', 'sirius test.tar.xz'),
+        ):
+            with self.subTest(image=image_name):
+                output = self.root / directory
+                output.mkdir()
+                image = output / image_name
+                archive = output / archive_name
+                payload = b'kernel image\0\xff'
+                image.write_bytes(payload)
+                archive.write_bytes(b'previous archive')
+                with (patch.dict(os.environ, {'SUDO_UID': '1234', 'SUDO_GID': '5678'}),
+                      patch.object(kernel_build.os, 'geteuid', return_value=0),
+                      patch.object(kernel_build.os, 'chown') as chown):
+                    self.assertEqual(kernel_build.export_archive(image), archive)
+                chown.assert_called_once()
+                temporary, uid, gid = chown.call_args.args
+                self.assertEqual((temporary.parent, uid, gid), (output, 1234, 5678))
+                self.assertNotEqual(temporary, archive)
+                self.assertEqual(stat.S_IMODE(archive.stat().st_mode), 0o644)
+                self.assertEqual(set(output.iterdir()), {image, archive})
+                with tarfile.open(archive, 'r:xz') as tar:
+                    member, = tar.getmembers()
+                    self.assertEqual(member.name, image_name)
+                    self.assertTrue(member.isfile())
+                    with tar.extractfile(member) as archived_image:
+                        self.assertEqual(archived_image.read(), payload)
+
+    def test_failed_compression_cleans_temporary_file_and_keeps_previous_archive(self):
+        image = self.root / 'kernel-3.1.img'
+        archive = self.root / 'kernel-3.1.tar.xz'
+        image.write_bytes(b'kernel image')
+        archive.write_bytes(b'previous archive')
+
+        def fail_compression(*args, stdout):
+            stdout.write(b'partial archive')
+            raise subprocess.CalledProcessError(2, args)
+
+        with (patch.object(kernel_build, 'run', side_effect=fail_compression),
+              self.assertRaises(subprocess.CalledProcessError)):
+            kernel_build.export_archive(image)
+        self.assertEqual(archive.read_bytes(), b'previous archive')
+        self.assertEqual(set(self.root.iterdir()), {image, archive})
 
 
 class PackTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 # glue/lib:设备层私有运行库（system 分区）
 
 `glue/bin` 的依赖，除 glibc 和 glib 家族外都在这里，按 SONAME 实名存放，不建软链。
-打包时 `kernel/build-kernel-img.sh` 用 patchelf 写 RPATH：bin → `$ORIGIN/../lib`，
+打包时 `kernel/build-kernel-img.py` 用 patchelf 写 RPATH：bin → `$ORIGIN/../lib`，
 lib → `$ORIGIN`，运行时不需要 `LD_LIBRARY_PATH`。
 
 | 类别 | 文件 |
