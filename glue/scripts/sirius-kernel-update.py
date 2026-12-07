@@ -353,6 +353,19 @@ def validate_target():
         raise UpdateError("The installed system store is missing its initramfs.")
 
 
+def manifest_abi(manifest):
+    """The glue ABI recorded in a manifest (schema v1), or None when it is absent."""
+    try:
+        with manifest.open("rb") as records:
+            for line in records:
+                fields = line.split()
+                if fields[:1] == [b"abi"] and len(fields) == 2 and fields[1].isdigit():
+                    return int(fields[1])
+    except OSError:
+        pass
+    return None
+
+
 def validate_image(image, mountpoint, release_tag):
     if not is_ext4(image):
         raise UpdateError("Expected a raw ext4 kernel image.")
@@ -370,6 +383,17 @@ def validate_image(image, mountpoint, release_tag):
             path = mountpoint / relative
             if not path.resolve().is_relative_to(mountpoint) or not path.is_dir():
                 raise UpdateError("The kernel store is missing modules or firmware.")
+        installed = manifest_abi(STORE / "glue/manifest")
+        staged = manifest_abi(mountpoint / "glue/manifest")
+        if installed is None:
+            print("Warning: the installed store is not a v3.x system store (no glue manifest), so this "
+                  "in-place update is unsupported. Device services may not start after the update; SSH "
+                  "stays available. Reflash rootfs and system with fastboot.", flush=True)
+        elif installed != staged:
+            shipped = "none" if staged is None else staged
+            print(f"Warning: the installed store has glue ABI {installed} but the image ships {shipped}. "
+                  "Device services may not start after the update; SSH stays available. "
+                  "Reflash rootfs and system with fastboot if the device degrades.", flush=True)
         version_path = mountpoint / VERSION_PATH
         if not version_path.resolve().is_relative_to(mountpoint):
             raise UpdateError("The staged version file points outside the kernel store.")

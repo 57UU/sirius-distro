@@ -203,6 +203,8 @@ class StagingTests(unittest.TestCase):
         self.fail_reboot = False
         self.version = "v3.1"
         self.missing_file = None
+        self.manifest = None
+        self.output = io.StringIO()
         patches = contextlib.ExitStack()
         self.addCleanup(patches.close)
         patches.enter_context(patch.multiple(update, RUN=self.run_dir, STORE=self.store,
@@ -211,7 +213,7 @@ class StagingTests(unittest.TestCase):
         patches.enter_context(patch.object(update, "command_output", return_value="4096"))
         patches.enter_context(patch.object(update, "is_ext4", return_value=True))
         patches.enter_context(patch.object(update.subprocess, "run", side_effect=self.run_command))
-        patches.enter_context(contextlib.redirect_stdout(io.StringIO()))
+        patches.enter_context(contextlib.redirect_stdout(self.output))
 
     def run_command(self, argv, **kwargs):
         self.commands.append(argv)
@@ -221,7 +223,8 @@ class StagingTests(unittest.TestCase):
                 if relative != self.missing_file:
                     path = mountpoint / relative
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(b"fixture")
+                    path.write_bytes(self.manifest.encode() if relative == "glue/manifest" and self.manifest
+                                     else b"fixture")
             for relative in ("lib/modules", "lib/firmware"):
                 (mountpoint / relative).mkdir(parents=True)
             (mountpoint / update.VERSION_PATH).write_text(self.version)
@@ -250,6 +253,25 @@ class StagingTests(unittest.TestCase):
     def test_equivalent_release_tag_is_accepted(self):
         self.stage(release_tag="v3.1.0")
         self.assertEqual((self.exitrd / "kernel.img").read_bytes(), b"image")
+
+    def test_glue_abi_mismatch_only_warns(self):
+        (self.store / "glue").mkdir()
+        (self.store / "glue/manifest").write_text("abi 1\n")
+        self.manifest = "abi 1\n"
+        self.stage()
+        self.assertNotIn("glue ABI", self.output.getvalue())
+        shutil.rmtree(self.exitrd)
+
+        self.manifest = "abi 2\n"
+        self.stage()
+        self.assertIn("glue ABI 1 but the image ships 2", self.output.getvalue())
+        self.assertTrue((self.exitrd / "kernel.img").is_file())
+        shutil.rmtree(self.exitrd)
+
+        (self.store / "glue/manifest").unlink()
+        self.manifest = "abi 1\n"
+        self.stage()
+        self.assertIn("not a v3.x system store", self.output.getvalue())
 
     def test_rejections_unmount_and_clean_stage(self):
         self.missing_file = "boot/Image"
