@@ -2,7 +2,7 @@
 
 旧目录 firmware-out/ 保留不动(兼容历史路径),以后新文件放这里。
 
-基带、ADSP、CDSP、Venus、`qdsp6m.qdb`、`wlanmdsp.mbn` 和 `modem_pr/` 由 initrd 从原厂 `modem` 分区的 `image/` 只读提供；ADSP 用户态库（原 `dsp-adsp/` 的 36 个文件）由 initrd 从原厂 `dsp` 分区（`mmcblk0p65`）只读挂载到 `/mnt/sirius-dsp/adsp/` 提供。设备树继续使用 `/lib/firmware/qcom/sdm710/pyxis/` 下的 `.mbn` 名字，镜像中的链接将其映射到对应的 `.mdt`、`.bXX` 和 `/mnt/sirius-dsp/adsp/`。设备端需要保留与原厂 V12.5.1.0 兼容的 `modem` 与 `dsp` 固件。
+基带、ADSP、CDSP、Venus、`qdsp6m.qdb`、`wlanmdsp.mbn`、`modem_pr/` 和 Wi-Fi 校准 `bdf_e2.bin` 由 initrd 从原厂 `modem` 分区的 `image/` 只读提供；ADSP 用户态库（原 `dsp-adsp/` 的 36 个文件）由 initrd 从原厂 `dsp` 分区（`mmcblk0p65`）只读挂载到 `/mnt/sirius-dsp/adsp/` 提供。设备树继续使用 `/lib/firmware/qcom/sdm710/pyxis/` 下的 `.mbn` 名字，镜像中的链接将其映射到对应的 `.mdt`、`.bXX` 和 `/mnt/sirius-dsp/adsp/`，`ath10k/WCN3990/hw1.0/board.bin` 软链到 `/mnt/sirius-modem/image/bdf_e2.bin`。设备端需要保留与原厂 V12.5.1.0 兼容的 `modem` 与 `dsp` 固件。
 
 | 目录 | 内容 | 手机目标路径 | 来源 |
 |---|---|---|---|
@@ -16,8 +16,7 @@
 | ath10k/board-2.bin.pyxis | pyxis校准BDF 26K | 暂不装!上游注释说装了WiFi崩 | 同上pyxis包calib_data,仅参考 |
 
 校验：暂无集中清单（MANIFEST.sha256 已删除），今后固件增减直接改本表。
-| ath10k/board-2.bin.sirius | sirius自制board-2.bin 704K(28条目) | /lib/firmware/ath10k/WCN3990/hw1.0/board-2.bin (已装机,原文件备份为board-2.bin.debian-orig) | ath10k-bdencoder(qca-swiss-army-knife)用modem分区原厂bdwlan生成,含variant=xiaomi_sirius,2026-09-18 |
-| ath10k/firmware-5.bin.WCN3990 | WCN3990主固件索引 60B, md5 d16e3444... | /lib/firmware/ath10k/WCN3990/hw1.0/firmware-5.bin (缺它则ath10k_snoc bind后无wlan0) | Debian trixie firmware-atheros 20250410-2 |
+| ath10k/firmware-5.bin.WCN3990 | WCN3990主固件索引 60B, md5 d16e3444... | /lib/firmware/ath10k/WCN3990/hw1.0/firmware-5.bin (缺它则ath10k_snoc bind后无wlan0；`board.bin` 软链至 `/mnt/sirius-modem/image/bdf_e2.bin`) | Debian trixie firmware-atheros 20250410-2 |
 | ath10k/wlanmdsp.mbn.WCN3990 | WCN3990主固件 3.7M, md5 259b4f9e... | /lib/firmware/ath10k/WCN3990/hw1.0/wlanmdsp.mbn | 同上 |
 | qca/crnv21.bin.sirius | QCA BT NVM 4587B，tag2烤BD 02:57:55:08:5E:02，md5 3947c734... | /lib/firmware/qca/crnv21.bin（此前rm掉，缺省地址5A:AD且mgmt写不上；此NVM开机即带地址） | linux-firmware原版crnv21改tag2字节 |
 | acdb/Forte_Global_cal.acdb | 音频全局校准 26K | /lib/firmware/qcom/sdm710/pyxis/Global_cal.acdb (DT qcom,acdb-name 指定, q6core必需) | stock vendor V11.0.1.0 / AndroidBlobs sirius-user-9-9.8.22 |

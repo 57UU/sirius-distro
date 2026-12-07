@@ -215,7 +215,7 @@ done
 
 section "固件"
 for f in ath10k/WCN3990/hw1.0/firmware-5.bin \
-         ath10k/WCN3990/hw1.0/board-2.bin \
+         ath10k/WCN3990/hw1.0/board.bin \
          ath10k/WCN3990/hw1.0/wlanmdsp.mbn \
          qca/crbtfw21.tlv qca/crnv21.bin \
          st_fts_v521.ftb tas2557_uCDSP.bin ti/tas2557/tas2557_cal.bin \

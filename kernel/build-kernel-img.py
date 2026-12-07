@@ -35,7 +35,6 @@ FIRMWARE_FILES = {
     f"{PYXIS}/Global_cal.acdb": "acdb/Forte_Global_cal.acdb",
     "tas2557_uCDSP.bin": "tas2557/tas2557_uCDSP.bin",
     "ti/tas2557/tas2557_cal.bin": "tas2557/tas2557_cal.bin.sirius",
-    f"{ATH10K}/board-2.bin": "ath10k/board-2.bin.sirius",
     f"{ATH10K}/firmware-5.bin": "ath10k/firmware-5.bin.WCN3990",
     f"{ATH10K}/wlanmdsp.mbn": "ath10k/wlanmdsp.mbn.WCN3990",
     "qca/crbtfw21.tlv": "qca/ubuntu25-crbtfw21.tlv",
@@ -95,7 +94,6 @@ FIRMWARE_MD5 = {
     f"{ATH10K}/wlanmdsp.mbn": "259b4f9e4aef57a5051f27a201653262",
     "qcom/a630_sqe.fw": "9f2540d789d9fd4699a566d97fcabded",
     "qcom/a630_gmu.bin": "ab20135f7adf48e0f344282a37da80e4",
-    f"{ATH10K}/board-2.bin": "63bb8000fe1f64cdecee79076c6d5bc0",
     "qca/crbtfw21.tlv": "a590087df8f7ba34053956e9b5243bc9",
     f"{PYXIS}/ipa_fws.mbn": "4f3c8cac8e681948b1a3235163a3fa9f",
     "qca/crnv21.bin": "3947c734ced07630d9c2c4ba48f72157",
@@ -169,6 +167,7 @@ def stage_firmware(firmware):
             (pyxis / segment).symlink_to(FACTORY_MODEM / segment)
     for name in ("mba.mbn", "wlanmdsp.mbn", "qdsp6m.qdb", "modem_pr"):
         (pyxis / name).symlink_to(FACTORY_MODEM / name)
+    (firmware / ATH10K / "board.bin").symlink_to(FACTORY_MODEM / "bdf_e2.bin")
 
     for pattern, destination in (("pyxis-phone/*.jsn", pyxis),
                                  ("acdb/Forte/*.acdb", firmware / "qcom/sdm710/sirius")):
