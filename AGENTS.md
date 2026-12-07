@@ -27,6 +27,8 @@ fastboot flash boot xxx.img && fastboot flash userdata xxx.simg && fastboot rebo
 
 # 内核发布与升级
 
+完整发版步骤见 [skills/publish/SKILL.md](skills/publish/SKILL.md)。
+
 ## 版本约定
 
 - 基础版本号取 `CHANGELOG.md` 最新的数字版本标题（例如 `3.1` 对应 Release tag `v3.1` 与镜像内 `/boot/sirius-version`）；缺少版本文件的旧镜像显示 `unknown`。
