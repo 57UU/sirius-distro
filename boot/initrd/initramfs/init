@@ -57,6 +57,16 @@ bind_sysmod() {
                 echo "sysmod: factory modem firmware unavailable on $_modem_dev" > /dev/kmsg
             fi
         fi
+        if [ -L "$_root/mnt/sysmod/lib/firmware/qcom/sdm710/pyxis/adsp/fastrpc_shell_0" ]; then
+            _dsp_part="$(get_cmdline_param dsp_part)"
+            _dsp_dev="/dev/${_dsp_part:-mmcblk0p65}"
+            mkdir -p "$_root/mnt/sirius-dsp"
+            if mount -t ext4 -o ro,nodev,nosuid,noexec "$_dsp_dev" "$_root/mnt/sirius-dsp"; then
+                echo "sysmod: mounted factory dsp firmware from $_dsp_dev" > /dev/kmsg
+            else
+                echo "sysmod: factory dsp firmware unavailable on $_dsp_dev" > /dev/kmsg
+            fi
+        fi
         mkdir -p "$_root/lib/firmware"
         if mount -o bind "$_root/mnt/sysmod/lib/firmware" "$_root/lib/firmware" 2>/dev/null; then
             echo "sysmod: bound firmware" > /dev/kmsg

@@ -227,6 +227,7 @@ if [ -n "$(ls -A /lib/firmware/qcom/sdm710/pyxis/adsp 2>/dev/null)" ]; then
 else
     fail "ADSP 固件目录为空"
 fi
+check "dsp 分区 ADSP 库可解析" test -s /lib/firmware/qcom/sdm710/pyxis/adsp/fastrpc_shell_0
 
 section "传感器（SSC）"
 if ! systemctl is-active --quiet sirius-sensors; then

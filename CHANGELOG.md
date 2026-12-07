@@ -11,6 +11,10 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.1...HEAD)
 
+### 变更
+
+- system: **ADSP 库改从原厂 `dsp` 分区只读挂载**：原厂 `dsp` 分区（`mmcblk0p65`）在开机时只读挂载到 `/mnt/sirius-dsp`，36 个原厂 ADSP 用户态库不再随仓库与内核镜像分发，安装时请保留该分区的原厂内容。
+
 ## [3.1](https://github.com/57UU/sirius-distro/compare/v3.0...v3.1) - 2026-12-07
 
 ### 新增

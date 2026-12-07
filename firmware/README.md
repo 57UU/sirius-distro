@@ -2,7 +2,7 @@
 
 旧目录 firmware-out/ 保留不动(兼容历史路径),以后新文件放这里。
 
-基带、ADSP、CDSP、Venus、`qdsp6m.qdb`、`wlanmdsp.mbn` 和 `modem_pr/` 由 initrd 从原厂 `modem` 分区的 `image/` 只读提供。设备树继续使用 `/lib/firmware/qcom/sdm710/pyxis/` 下的 `.mbn` 名字，镜像中的链接将其映射到对应的 `.mdt` 和 `.bXX`。设备端需要保留与原厂 V12.5.1.0 兼容的 `modem` 固件。
+基带、ADSP、CDSP、Venus、`qdsp6m.qdb`、`wlanmdsp.mbn` 和 `modem_pr/` 由 initrd 从原厂 `modem` 分区的 `image/` 只读提供；ADSP 用户态库（原 `dsp-adsp/` 的 36 个文件）由 initrd 从原厂 `dsp` 分区（`mmcblk0p65`）只读挂载到 `/mnt/sirius-dsp/adsp/` 提供。设备树继续使用 `/lib/firmware/qcom/sdm710/pyxis/` 下的 `.mbn` 名字，镜像中的链接将其映射到对应的 `.mdt`、`.bXX` 和 `/mnt/sirius-dsp/adsp/`。设备端需要保留与原厂 V12.5.1.0 兼容的 `modem` 与 `dsp` 固件。
 
 | 目录 | 内容 | 手机目标路径 | 来源 |
 |---|---|---|---|
@@ -23,9 +23,8 @@
 | ath10k/sirius-bdwlan/ | 原厂WLAN校准35个(bdwlan.*/bdf_*.bin) | 同上生成用料,不直接装机 | 手机modem分区image/原样拷出,2026-09-18 |
 | acdb/Forte_Global_cal.acdb | 音频全局校准 26K | /lib/firmware/qcom/sdm710/pyxis/Global_cal.acdb (DT qcom,acdb-name 指定, q6core必需) | stock vendor V11.0.1.0 / AndroidBlobs sirius-user-9-9.8.22 |
 | acdb/Forte/ | 原厂ACDB全套 (含Speaker/Handset/Headset) | /lib/firmware/qcom/sdm710/sirius/ (预留) | stock vendor etc/acdbdata/Forte/ 原样 |
-| acdb/adsp_avs_config.acdb | AVS配置 700B | 随 dsp-adsp/ 进 pyxis/adsp/ | stock vendor etc/acdbdata/ 原样 |
-| dsp-adsp/ | ADSP用户态 36文件+avs配置（已剔除相机/计算/lowi/testapp及map清单） | /lib/firmware/qcom/sdm710/pyxis/adsp/ (adsprpcd ADSP_LIBRARY_PATH) | 手机dsp分区原样拷出 + stock avs_config |
-| rfsa-adsp/ | stock rfsa sensor/BT音频 23文件 | 同上 pyxis/adsp/ (联合装机共60文件) | vendor/lib/rfsa/adsp/ 原样 |
+| acdb/adsp_avs_config.acdb | AVS配置 700B | /lib/firmware/qcom/sdm710/pyxis/adsp/adsp_avs_config.acdb | stock vendor etc/acdbdata/ 原样 |
+| rfsa-adsp/ | stock rfsa sensor/BT音频 23文件 | /lib/firmware/qcom/sdm710/pyxis/adsp/ (与 `/mnt/sirius-dsp/adsp/` 36个软链联合装机共60文件) | vendor/lib/rfsa/adsp/ 原样 |
 | tas2557/tas2557_uCDSP.bin | 功放DSP固件 23K (PPC SmartAmp) | /lib/firmware/tas2557_uCDSP.bin (缺则enable失败) | stock vendor V12.5.1.0 aac/goer版md5相同 |
 | tas2557/tas2557_cal.bin.sirius | 本机喇叭出厂校准 442B (AAC, Re=6.69) | /lib/firmware/ti/tas2557/tas2557_cal.bin (可选) | 手机persist分区audio/原样 |
 | tas2557/tas2557_cal.txt.sirius + tas2557_chk.txt.sirius | 出厂校准报告 (F0=875.43/Q=1.49) | 参考不装机 | 同上persist原样 |

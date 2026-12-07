@@ -74,7 +74,7 @@ glue/
 ## 5. 启动链
 
 1. initrd `find_sysmod_dev` 定位 `/dev/mmcblk0p79`（`sysmod_part=` 可覆盖）→ `expand-part` → `mount -o ro` → `mount --move` 至 `/mnt/sysmod`。
-2. initrd 将原厂 `modem`（默认 `mmcblk0p76`，可通过 `modem_part=` 指定）只读挂到 `/mnt/sirius-modem`，固件目录中的链接指向原厂 `image/`。随后 bind `lib/modules/<uname -r>` 和 `lib/firmware` 至新根。蓝牙 NVM 继续从 `persist` 取本机地址。
+2. initrd 将原厂 `modem`（默认 `mmcblk0p76`，可通过 `modem_part=` 指定）只读挂到 `/mnt/sirius-modem`，将原厂 `dsp`（默认 `mmcblk0p65`，可通过 `dsp_part=` 指定）只读挂到 `/mnt/sirius-dsp`，固件目录中的链接分别指向原厂 `image/` 与 `adsp/`。随后 bind `lib/modules/<uname -r>` 和 `lib/firmware` 至新根。蓝牙 NVM 继续从 `persist` 取本机地址。
 3. `switch_root` 后 systemd 调 stub → 生成器生成 unit → `sirius-glue-setup.service` 准备 `/run` 配置与工厂 MAC drop-in。
 4. 排查日志：`dmesg | grep -E "sysmod|sirius-glue"`、`journalctl -b -u sirius-glue-setup`。
 

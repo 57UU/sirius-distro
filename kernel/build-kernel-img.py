@@ -22,6 +22,7 @@ FIRMWARE = DISTRO / "firmware"
 PYXIS = "qcom/sdm710/pyxis"
 ATH10K = "ath10k/WCN3990/hw1.0"
 FACTORY_MODEM = Path("/mnt/sirius-modem/image")
+FACTORY_DSP = Path("/mnt/sirius-dsp/adsp")
 DTB = "sdm710-xiaomi-sirius.dtb"
 
 FIRMWARE_FILES = {
@@ -49,6 +50,45 @@ FACTORY_SEGMENTS = {
     "cdsp": (*range(7), 8, 10),
     "venus": range(5),
 }
+
+FACTORY_DSP_ADSP = (
+    "AlacDecoderModule.so.1",
+    "ApeDecoderModule.so.1",
+    "AudioSphereModule.so.1",
+    "CFCMModule.so.1",
+    "CeltModule.so.1",
+    "EtsiAmrWbPlusDecModule.so.1",
+    "EtsiEaacPlusEncAndCmnModule.so.1",
+    "FlacDecoderModule.so.1",
+    "HeaacDecoderModule.so.1",
+    "LdacModule.so.1",
+    "MIC2AMBModule.so.1",
+    "SAPlusCmnModule.so.1",
+    "VorbisDecoderModule.so.1",
+    "WmaProDecoderModule.so.1",
+    "WmaStdDecoderModule.so.1",
+    "capi_v2_voice_imc_rx.so.1",
+    "capi_v2_voice_imc_tx.so.1",
+    "cellinfo_tools.so",
+    "chre_app_coverage.so",
+    "chre_app_coverage2.so",
+    "chre_app_oem.so",
+    "chre_app_sensor_cfg.so",
+    "chre_drv_bt.so",
+    "chre_drv_gf.so",
+    "chre_drv_loc.so",
+    "chre_drv_modem.so",
+    "chre_drv_wifi.so",
+    "chre_pal.so",
+    "fastrpc_shell_0",
+    "fluence_voiceplus_module.so.1",
+    "libFastRPC_UTF_Forward_skel.so",
+    "libchre_slpi_skel.so",
+    "libstabilitydomain_skel.so",
+    "libsysmon_skel.so",
+    "libsysmondomain_skel.so",
+    "mmecns_module.so.1",
+)
 
 FIRMWARE_MD5 = {
     f"{ATH10K}/firmware-5.bin": "d16e3444f68ee48c548a891b9f9279e1",
@@ -137,8 +177,11 @@ def stage_firmware(firmware):
             raise ValueError(f"missing firmware matching {pattern}")
         for source in sources:
             install(source, destination / source.name)
-    for name in ("dsp-adsp", "rfsa-adsp"):
-        shutil.copytree(FIRMWARE / name, pyxis / "adsp", symlinks=True, dirs_exist_ok=True)
+    adsp_dir = pyxis / "adsp"
+    shutil.copytree(FIRMWARE / "rfsa-adsp", adsp_dir, symlinks=True, dirs_exist_ok=True)
+    install(FIRMWARE / "acdb/adsp_avs_config.acdb", adsp_dir / "adsp_avs_config.acdb")
+    for name in FACTORY_DSP_ADSP:
+        (adsp_dir / name).symlink_to(FACTORY_DSP / name)
 
     for name, expected in FIRMWARE_MD5.items():
         if hashlib.md5((firmware / name).read_bytes(), usedforsecurity=False).hexdigest() != expected:
