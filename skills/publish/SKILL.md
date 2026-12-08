@@ -122,13 +122,16 @@ description: >-
    git tag -a v<版本> -m "Release v<版本>"
    git push origin HEAD v<版本>
    ```
-2. 使用 `gh` 创建正式 Release（必须为正式版，不加 `--prerelease` / `--draft`）：
+2. 生成中英文 Release Notes，保存到 `workspace/build/release-v<版本>-notes.md`。按本次 CHANGELOG 撰写更新说明，在中文、英文说明末尾分别保留「📦 下载与刷机方式」和「📦 Downloads & Flashing」。仅发布 system OTA 时也要保留这两节。
+   - 列出本版附件。如果首次安装还需旧版的 `boot.img` 和 rootfs，给出兼容版本的下载链接。按本次兼容范围写明手机端在线及本地升级、Fastboot 单刷 system、全新安装或跨版本全量刷机的方法。
+   - 中文在线升级示例用 `sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -p`，英文用 `sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py`。若旧系统缺少脚本或相应选项，给出当前发布标签下的脚本下载地址，首次运行也遵循同一语言约定。离线升级使用 `-f`。
+3. 使用 `gh` 创建正式 Release（必须为正式版，不加 `--prerelease` / `--draft`）：
    - 仅发内核 / system OTA 更新时：
      ```bash
      gh release create v<版本> \
        --repo 57UU/sirius-distro \
        --title "v<版本>" \
-       --notes-file <提取的本次CHANGELOG章节文件> \
+       --notes-file workspace/build/release-v<版本>-notes.md \
        build/kernel-<版本>.tar.xz
      ```
    - 全量发版时，附带 `build/boot.img` 与压缩后的 rootfs 镜像（例如 `*.simg.7z`），并在 Release Notes 顶部注明是否需要重新刷写 `boot` / `rootfs`（若 `glue/ABI` 变更需加粗提示使用 Fastboot 同批重刷）。
