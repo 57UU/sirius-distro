@@ -9,7 +9,13 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 本文档格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 本项目遵循[语义化版本规范](https://semver.org/spec/v2.0.0.html)。
 
-## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.1...HEAD)
+## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.1.1...HEAD)
+
+## [3.1.1](https://github.com/57UU/sirius-distro/compare/v3.1...v3.1.1) - 2026-12-08
+
+### 新增
+
+- system: **内核升级支持代理下载**。运行 `sirius-kernel-update.py -p` 时，脚本直连 GitHub API 查询版本，仅在下载升级包时使用 `gh-proxy.org`。无参数运行时仍从 GitHub 直连下载。
 
 ### 变更
 

@@ -23,6 +23,7 @@ from urllib.request import Request, urlopen
 
 PROGRAM = "sirius-kernel-update.py"
 REPOSITORY = "57UU/sirius-distro"
+GITHUB_PROXY_PREFIX = "https://gh-proxy.org/"
 STORE = Path("/mnt/sysmod")
 TARGET = Path("/dev/mmcblk0p79")
 RUN = Path("/run")
@@ -182,12 +183,13 @@ def latest_release():
     return tag, None
 
 
-def download(asset, destination):
+def download(asset, destination, use_proxy=False):
     remaining = asset.size
     started = time.monotonic()
     interactive = sys.stdout.isatty()
     decile = 0
-    with request(asset.url) as response, destination.open("wb") as output:
+    url = GITHUB_PROXY_PREFIX + asset.url if use_proxy else asset.url
+    with request(url) as response, destination.open("wb") as output:
         while remaining:
             chunk = response.read(min(remaining, CHUNK_SIZE))
             if not chunk:
@@ -420,7 +422,7 @@ def publish_stage(stage):
         raise OSError(error, os.strerror(error), EXITRD)
 
 
-def prepare_update(source, asset, suffix, release_tag, choice):
+def prepare_update(source, asset, suffix, release_tag, choice, use_proxy=False):
     validate_target()
     with LOCK.open("a") as lock:
         try:
@@ -447,7 +449,7 @@ def prepare_update(source, asset, suffix, release_tag, choice):
             if asset.url:
                 payload = stage / "release.tar" if suffix else image
                 print(f"Downloading {asset.name}...", flush=True)
-                download(asset, payload)
+                download(asset, payload, use_proxy)
             if suffix:
                 print("Extracting the kernel image...", flush=True)
                 extract_image(payload, suffix, image, limit)
@@ -510,17 +512,19 @@ def display_size(size):
 
 
 def main(args):
-    usage = f"Usage: sudo {PROGRAM} [-f FILE | FILE]"
+    usage = f"Usage: sudo {PROGRAM} [-p | -f FILE | FILE]"
     filename = None
+    use_proxy = args == ["-p"]
     if args in (["-h"], ["--help"]):
         print(usage)
         print("Without FILE, check the latest GitHub release. FILE can be an ext4 image or a tar archive.")
+        print(f"-p downloads the release asset via {GITHUB_PROXY_PREFIX} and queries the GitHub API directly.")
         return 0
     if len(args) == 1 and args[0] and not args[0].startswith("-"):
         filename = args[0]  # Legacy positional form.
     elif len(args) == 2 and args[0] == "-f" and args[1]:
         filename = args[1]
-    elif args:
+    elif args and not use_proxy:
         print(usage, file=sys.stderr)
         return 2
 
@@ -556,7 +560,7 @@ def main(args):
     print(f"File: {asset.name} ({display_size(asset.size)})")
     choice = confirm()
     if choice != "n":
-        prepare_update(source, asset, suffix, tag, choice)
+        prepare_update(source, asset, suffix, tag, choice, use_proxy=use_proxy)
     return 0
 
 

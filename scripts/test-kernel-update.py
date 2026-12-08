@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -298,11 +298,17 @@ class StagingTests(unittest.TestCase):
         write_tar(archive, "w:xz", ("kernel-3.1.img",))
         payload = archive.read_bytes()
         url = "https://github.com/57UU/sirius-distro/releases/download/v3.1/kernel-3.1.tar.xz"
-        with patch.object(update, "request", return_value=io.BytesIO(payload)) as request:
-            update.prepare_update(None, update.Asset(archive.name, len(payload), url), ".tar.xz", "v3.1", "l")
-        request.assert_called_once_with(url)
-        self.assertEqual((self.exitrd / "kernel.img").read_bytes(), b"image")
-        self.assertEqual({path.name for path in self.exitrd.iterdir()}, {"kernel.img", "bin", "shutdown"})
+        asset = dict(name="kernel-3.1.tar.xz", size=len(payload), browser_download_url=url)
+        release = json.dumps(dict(tag_name="v3.1", assets=[asset])).encode()
+        api = "https://api.github.com/repos/57UU/sirius-distro/releases/latest"
+        for args, download_url in (([], url), (["-p"], "https://gh-proxy.org/" + url)):
+            with (self.subTest(args=args), patch.object(update, "confirm", return_value="l"),
+                  patch.object(update, "request", side_effect=[io.BytesIO(release), io.BytesIO(payload)]) as request):
+                self.assertEqual(update.main(args), 0)
+                self.assertEqual(request.call_args_list, [call(api), call(download_url)])
+                self.assertEqual((self.exitrd / "kernel.img").read_bytes(), b"image")
+                self.assertEqual({path.name for path in self.exitrd.iterdir()}, {"kernel.img", "bin", "shutdown"})
+                shutil.rmtree(self.exitrd)
 
     def test_partition_and_space_limits_are_checked_before_staging(self):
         with patch.object(update, "command_output", return_value="4"):

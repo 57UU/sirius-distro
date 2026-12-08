@@ -59,6 +59,8 @@ default password is 1234.
 sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py
 ```
 
+默认直接从 GitHub 下载。加上 `-p` 后，脚本直连 GitHub API 查询版本，通过 `gh-proxy.org` 下载升级包。
+
 离线升级时，用 `-f` 指定本地文件，支持tar归档与img格式。
 
 ```sh
