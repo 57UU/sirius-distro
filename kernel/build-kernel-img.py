@@ -23,6 +23,8 @@ PYXIS = "qcom/sdm710/pyxis"
 ATH10K = "ath10k/WCN3990/hw1.0"
 FACTORY_MODEM = Path("/mnt/sirius-modem/image")
 FACTORY_DSP = Path("/mnt/sirius-dsp/adsp")
+ICP_FIRMWARE = "qcom/sdm710/sirius/CAMERA_ICP.elf"
+FACTORY_VENDOR = Path("/run/sirius/isp/vendor")
 DTB = "sdm710-xiaomi-sirius.dtb"
 
 FIRMWARE_FILES = {
@@ -154,6 +156,11 @@ def stage_firmware(firmware):
     for destination, source in FIRMWARE_FILES.items():
         install(FIRMWARE / source, firmware / destination)
 
+    # glue's automount supplies the stock ELF only on the target.
+    icp = firmware / ICP_FIRMWARE
+    icp.parent.mkdir(parents=True, exist_ok=True)
+    icp.symlink_to(FACTORY_VENDOR / "firmware" / icp.name)
+
     pyxis = firmware / PYXIS
     for index in range(5):
         name = f"ipa_fws.b{index:02}"
@@ -189,10 +196,12 @@ def stage_firmware(firmware):
 
 def stage_glue(source, glue):
     print("=== glue: kernel-coupled userspace layer ===", flush=True)
-    shutil.copytree(source, glue, symlinks=True)
+    shutil.copytree(source, glue, symlinks=True,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     for pattern, mode in (
         ("bin/*", 0o755),
         ("scripts/*", 0o755),
+        ("isp/*.py", 0o644),
         ("lib/*.so.*", 0o644),
         ("bin/README.md", 0o644),
         ("run/NetworkManager/system-connections/*.nmconnection", 0o600),

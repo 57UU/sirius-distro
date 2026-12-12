@@ -8,8 +8,9 @@
 # 用法:
 #   ./build.sh initrd        initramfs -> workspace/build/initrd.cpio.gz
 #   ./build.sh boot          U-Boot    -> build/boot.img（中间件 workspace/build/uboot/）
-#   ./build.sh kernel        模块+固件+glue -> build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz
-#                            需先 ./build.sh initrd。打包需要 GNU tar、xz 和 root/NOPASSWD sudo。
+#   ./build.sh kernel        增量构建 Image、Sirius DTB 和内核模块，打包固件与 glue
+#                            生成 build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz
+#                            需内核子模块、initrd、GNU tar、xz 和 root/NOPASSWD sudo。
 #   ./build.sh rootfs-gnome  构建+打包 GNOME rootfs（需 sudo + SIRIUS_BASE）
 #   ./build.sh rootfs-server 构建+打包 server rootfs（需 sudo + SIRIUS_BASE）
 #   ./build.sh all           依次 initrd -> boot -> kernel -> rootfs-gnome -> rootfs-server
@@ -127,6 +128,12 @@ cmd_boot() {
 
 cmd_kernel() {
   test -f "$SCRATCH/initrd.cpio.gz" || { echo "缺 $SCRATCH/initrd.cpio.gz，先 ./build.sh initrd"; exit 1; }
+  local kernel=${KERNEL_SRC:-$DISTRO/kernel/linux-sirius}
+  local -a kbuild=(make -C "$kernel" ARCH="${ARCH:-arm64}" CROSS_COMPILE="$CROSS_COMPILE")
+  if [ ! -f "$kernel/.config" ]; then
+    "${kbuild[@]}" sdm710-xiaomi-sirius_defconfig
+  fi
+  "${kbuild[@]}" -j"${JOBS:-$(nproc)}" Image qcom/sdm710-xiaomi-sirius.dtb modules
   python3 "$DISTRO/kernel/build-kernel-img.py"
 }
 

@@ -1,0 +1,69 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Run one offline BPS job. Only dma-full and dma-binned turn the camera on.
+# Exit 75 (EX_TEMPFAIL) is reserved for contention with a camera or ISP client.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset PYTHONPATH PYTHONHOME
+tools=/mnt/sysmod/glue/isp
+device=/sys/bus/platform/devices/ac10000.icp
+firmware=/lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf
+mode=${1:-status}
+
+usage() {
+    echo 'Usage: sudo sirius-isp [status|ping|config|verify|dma|dma-compare|dma-full|dma-binned]'
+    echo 'Only dma-full and dma-binned capture from the rear camera.'
+}
+
+case "$mode" in
+    -h|--help|help) usage; exit 0 ;;
+    status|ping|config|verify|dma|dma-compare|dma-full|dma-binned) ;;
+    *) usage >&2; exit 2 ;;
+esac
+[ "$#" -le 1 ] || { usage >&2; exit 2; }
+if [ "$mode" = status ]; then
+    if [ -r "$device/report" ]; then
+        cat "$device/report"
+        exit 0
+    fi
+    echo 'Sirius ICP is not bound. Check the installed kernel and device tree.' >&2
+    exit 1
+fi
+[ "$(id -u)" = 0 ] || { echo 'Run this command with sudo.' >&2; exit 1; }
+exec 8>/run/sirius-isp.lock
+flock -n -E 75 8 || {
+    rc=$?
+    [ "$rc" != 75 ] || echo 'Another Sirius ISP job is running.' >&2
+    exit "$rc"
+}
+if [ ! -c /dev/sirius-bps ]; then
+    modprobe sirius_icp
+fi
+if [ ! -c /dev/sirius-bps ] || [ ! -w "$device/run" ]; then
+    echo 'Sirius ICP is unavailable. Check the booted DTB and dmesg.' >&2
+    exit 1
+fi
+if [ "$(cat /sys/module/qcom_camss/refcnt 2>/dev/null || echo 0)" != 0 ]; then
+    echo 'CAMSS is busy. Close any other camera client first.' >&2
+    exit 75
+fi
+# Trigger the read-only vendor automount before opening any camera device.
+if [ ! -s "$firmware" ]; then
+    echo "Missing $firmware. Check the stock vendor partition and run-sirius-isp-vendor.mount." >&2
+    exit 1
+fi
+run_stage() {
+    case "$1" in
+        batch) python3 -Bu "$tools/bps.py" ;;
+        dma) python3 -Bu "$tools/fd_bps.py" ;;
+        dma-compare) python3 -Bu "$tools/fd_bps.py" compare ;;
+        dma-full|dma-binned) python3 -Bu "$tools/capture.py" "$1" ;;
+        *) printf '%s\n' "$1" >"$device/run" ;;
+    esac
+    cat "$device/report"
+}
+if [ "$mode" = verify ]; then
+    for stage in frame binned full batch dma; do run_stage "$stage"; done
+else
+    run_stage "$mode"
+fi

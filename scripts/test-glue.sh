@@ -30,6 +30,11 @@ cp -a "$DISTRO/glue/." "$FIX/"
 chmod 755 "$FIX"/bin/* "$FIX"/scripts/*
 bash "$GENMAN" "$FIX" "$FIX/manifest" >/dev/null
 check "manifest generated" test -s "$FIX/manifest"
+check "camera CLI present" test -x "$FIX/scripts/sirius-isp"
+check "camera CLI usage without camera access" "$FIX/scripts/sirius-isp" --help
+check "camera vendor automount" grep -Fxq 'wants local-fs.target run-sirius-isp-vendor.automount' "$FIX/manifest"
+check "camera firmware mount is read-only" grep -Fxq 'Options=ro,noload,nodev,nosuid,noexec' "$FIX/units/run-sirius-isp-vendor.mount"
+check "camera vendor mount is demand-only" test -z "$(grep '^wants .* run-sirius-isp-vendor.mount$' "$FIX/manifest" || :)"
 
 # ---- 1. happy path: every manifest record turns into the expected symlink ---
 OUT=$TMP/out1
@@ -219,6 +224,36 @@ if command -v systemd-analyze >/dev/null && command -v systemd-escape >/dev/null
         done
     fi
 fi
+
+# ---- 8. Exercise the camera part of sirius-test without probing host devices.
+# The helper is a fixture. Never open the camera, even for --full.
+mkdir -p "$TMP/isp/scripts"
+sed -n '/^check_camera_isp() {$/,/^check_camera_isp$/p' "$FIX/scripts/sirius-test" > "$TMP/isp-check.sh"
+cat > "$TMP/isp/scripts/sirius-isp" <<'EOF_HELPER'
+#!/bin/sh
+[ "$#" = 1 ] && [ "$1" = "$EXPECTED_MODE" ] || exit 2
+echo "$REPORT"
+exit "$ISP_RC"
+EOF_HELPER
+chmod 755 "$TMP/isp/scripts/sirius-isp"
+isp_result() (
+    GLUE=$TMP/isp
+    FULL=$1
+    export EXPECTED_MODE=$2 ISP_RC=$3 REPORT=$4
+    pass() { echo PASS; }
+    fail() { echo FAIL; }
+    skip() { echo SKIP; }
+    . "$TMP/isp-check.sh"
+)
+good='phase=complete result=0 opened=1 closed=1 frames=4 dma_frames=4'
+check "fast ISP checks DMA-BUF" test "$(isp_result 0 dma 0 "$good")" = PASS
+check "full ISP runs synthetic verification" test "$(isp_result 1 verify 0 "$good")" = PASS
+check "busy ISP skips" test "$(isp_result 0 dma 75 '')" = SKIP
+check "missing firmware fails" test "$(isp_result 1 verify 1 'missing firmware')" = FAIL
+check "ISP timeout fails" test "$(isp_result 0 dma 124 '')" = FAIL
+check "incomplete DMA fails" test "$(isp_result 0 dma 0 "${good%4}3")" = FAIL
+check "unclosed ISP session fails" test "$(isp_result 1 verify 0 "${good/closed=1/closed=0}")" = FAIL
+check "missing ISP report fails" test "$(isp_result 0 dma 0 '')" = FAIL
 
 echo
 echo "test-glue: $pass passed, $fail failed"

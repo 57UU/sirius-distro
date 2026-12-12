@@ -92,7 +92,7 @@ sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.tar.xz
 | Modem/IPA    | Working       | single SIM only |
 | GPS/GNSS     | Working       | outdoor verified |
 | IR TX        | Working       |      |
-| Camera       | Partial       | [IMX363 rear only](docs/CAMERA.md) |
+| Camera       | Partial       | [IMX363 后摄、RAW10 采集与离线硬件 ISP](docs/CAMERA.md) |
 | Fingerprint  | Broken        |      |
 | Video decode | Working       | H.264 VP8 VP9 HEVC MPEG-2 |
 | Video encode | Working      | ffmpeg <= 9.1 segfaults on non-32-aligned height (fixed in upstream) |
@@ -117,6 +117,8 @@ Uboot with UEFI support.
 # 自制服务与工具
 
 ## 服务脚本（`/mnt/sysmod/glue/scripts`）
+
+[`sudo /mnt/sysmod/glue/scripts/sirius-test`](docs/TESTING.md) 用合成图检查 ISP 和跨进程 DMA-BUF 传递，加 `--full` 可覆盖三种分辨率和批处理。实拍测试和原厂 `vendor` 分区要求见[摄像头说明](docs/CAMERA.md#7-离线硬件-isp)。
 
 ```bash
 sudo sirius-otg status|watch            # 只读诊断：角色归属、power/data role、boost、usb0（角色本身由内核自动管）
@@ -166,7 +168,7 @@ system 分区在 ABI 层面只依赖 rootfs 的 glibc（≥2.38）和 glib 家�
 
 `/tmp` 是 tmpfs 时可减少包安装的同步写盘等待；GNOME 构建和打包同时占用约 8–10 GiB，
 
-先在 `kernel/linux-sirius/` 里运行 `make` 构建内核 Image/dtb，再运行 `./build.sh kernel` 生成 system 分区镜像及发布归档。
+`./build.sh kernel` 在 `kernel/linux-sirius/` 增量构建 Image、Sirius DTB 和模块，再生成 system 分区镜像及发布归档。首次构建没有 `.config` 时使用 `sdm710-xiaomi-sirius_defconfig`。沿用旧配置时，启用 `CONFIG_VIDEO_QCOM_SIRIUS_ICP=m` 即可编译树内 ISP 模块。构建不依赖手机、Android SDK 或原厂 vendor 镜像。
 
 
 # Acknowledgements
@@ -193,6 +195,7 @@ initrd userspace: busybox
 - **本仓库原创内容（MIT License）**：  
   仓库中原创的构建脚本（`build.sh`、`rootfs/`、`kernel/build-kernel-img.py`）、自研工具与脚本（`src/`、`glue/scripts/`）、systemd units、配置文件及文档（`docs/`、`README.md`）均采用 [MIT License](LICENSE) 开源。本仓库仅对各组件进行镜像打包与编排，不与 GPL 组件构成代码级派生关系，因此本仓库原创部分按 MIT 独立授权。
 - **子模块与第三方开源组件（遵循各自原许可证）**：  
+  - Linux 子模块中的 `drivers/media/platform/qcom/sirius-icp/` 和 `glue/isp/` 按各文件中的许可声明使用。驱动保留 Qualcomm 下游 HFI 头文件的原许可声明。
   - `kernel/linux-sirius/`（GPL-2.0）、`uboot/`（GPL-2.0+）、`orbital/orbital-src/`、`boot/initrd/` 等子项目及第三方源码均保留并遵循其原有的开源许可证。
   - `boot/` 与 `glue/bin/`、`glue/lib/` 中包含的第三方预编译二进制/运行库（以及 Release 镜像中的 Debian rootfs 软件包）各自受其上游许可证（如 GPL/LGPL/BSD 等）约束；对应源码可通过本仓库 submodules 或上文 Acknowledgements 中的上游仓库获取。
 - **设备固件（`firmware/`）**：  

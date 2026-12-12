@@ -1,0 +1,10 @@
+[Unit]
+Description=Read-only Sirius factory vendor partition for the camera
+JobTimeoutSec=10s
+
+[Mount]
+What=/dev/disk/by-partlabel/vendor
+Where=/run/sirius/isp/vendor
+Type=ext4
+Options=ro,noload,nodev,nosuid,noexec
+DirectoryMode=0700

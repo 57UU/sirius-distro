@@ -11,6 +11,10 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.1.1...HEAD)
 
+### 新增
+
+- kernel: 新增后置主摄离线硬件 ISP 工具 `sirius-isp`，可通过原厂 vendor 固件将 RAW10 处理为彩色 P010，并支持跨进程零拷贝传帧。[使用说明](docs/CAMERA.md#7-离线硬件-isp)
+
 ### 修复
 
 - kernel: 修复后置主摄在息屏后无法启动、拍摄中途息屏后画面冻结的问题，并修正应用读取的像素速率和初始曝光上限。

@@ -7,6 +7,7 @@
 | 项目 | 状态 | 说明 |
 |---|---|---|
 | 裸流采集（V4L2/CAMSS） | 已验证 | 后置 IMX363，4032×3024 RAW10 约 30.33 fps，支持息屏启动和采集中途息屏 |
+| [离线硬件 ISP](#7-离线硬件-isp) | 实验性 | ICP/BPS 处理 RAW10，输出 P010，支持跨进程 DMA-BUF |
 | libcamera / PipeWire 预览 | 部分可用 | 早期亮屏测试中 640×480、720p、1080p 均约 30 fps。本次回归只测 V4L2 裸流 |
 | 方向 | 待确认 | DT 设为 `rotation = <270>`，需要在预览应用中确认 |
 | 3A / 闪烁 | 未标定 | 未接入镜头马达和模组标定，室内灯光下可能闪烁 |
@@ -79,3 +80,38 @@ sudo dmesg | grep -iE 'camss|imx363|vfe|csid|csiphy'
 ```
 
 息屏出流时 REFGEN 应有相机引用，两个 CAMNOC HF 节点的峰值应为 `1000000` kB/s。停止采集且显示仍关闭时，引用数和峰值请求都应归零。不能仅凭 `/dev/video*` 存在判定出图正常。
+
+## 7. 离线硬件 ISP
+
+驱动位于 `kernel/linux-sirius/drivers/media/platform/qcom/sirius-icp/`，Sirius 默认配置启用 `CONFIG_VIDEO_QCOM_SIRIUS_ICP=m`。板级设备树 `sdm710-xiaomi-sirius.dts` 定义 ICP 的独立 SMMU 流、时钟和电源域。`./build.sh kernel` 将树内模块 `sirius_icp`、DTB、`glue/isp/` 和 `glue/scripts/sirius-isp` 放入同一个内核镜像。支持 glue 的系统可单独升级内核镜像。保留原厂 `vendor` 分区，真机测试所用版本为 MIUI V12.5.1.0.QEBCNXM。
+
+在手机上执行。默认的 `status` 仅读取驱动状态，`verify` 使用合成图案，`dma-compare` 交替比较指针和 DMA-BUF 接口。这三个命令都不会开启相机。
+
+[整机自检](TESTING.md)已包含离线 ISP。默认运行 `sirius-isp dma`，加 `--full` 时运行 `sirius-isp verify`。相机或 ISP 正忙时，工具返回 75，自检记为 SKIP。
+
+```sh
+cd /mnt/sysmod/glue/scripts
+sudo ./sirius-isp status
+sudo ./sirius-isp verify
+sudo ./sirius-isp dma-compare
+```
+
+关闭其他相机程序后，可用下面的命令短时开启 IMX363。测试只输出统计数据，图像在手机内存中处理完即释放。
+
+```sh
+sudo /mnt/sysmod/glue/scripts/sirius-isp dma-full     # 4032×3024 全幅 1 帧
+sudo /mnt/sysmod/glue/scripts/sirius-isp dma-binned   # 2016×1512 合并模式 4 帧
+```
+
+正常应看到 `phase=complete result=0`，`opened` 和 `closed` 相同，实拍的 `dma_frames` 应分别为 1 和 4。若驱动不可用，检查 `modinfo sirius_icp`、`/sys/bus/platform/devices/ac10000.icp/report` 和 `dmesg`。若固件缺失，检查 `systemctl status run-sirius-isp-vendor.automount run-sirius-isp-vendor.mount` 和 `/dev/disk/by-partlabel/vendor`。
+
+### 固件加载
+
+镜像只带 `/lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf` 的软链接。访问时 systemd 把 vendor 以 `ro,noload,nodev,nosuid,noexec` 挂到 `/run/sirius/isp/vendor`，空闲 60 秒后尝试卸载。驱动用 Linux 固件接口读取 `firmware/CAMERA_ICP.elf`，由 A5 执行。构建和运行均无需 Android SDK 或 Bionic。开机无需启动相机或加载 A5 固件。可用 `modinfo -F intree sirius_icp` 检查树内模块标记，预期输出 `Y`。
+
+### 数据路径和限制
+
+- CAMSS 采集 BGGR RAW10，完成 DQBUF 后用 `VIDIOC_EXPBUF` 导出。采集进程保留这些缓冲区并停流，然后经 `AF_UNIX/SOCK_SEQPACKET` 和 `SCM_RIGHTS` 把文件描述符传给处理进程。
+- 处理端从 `/dev/dma_heap/system` 分配输出，向 `/dev/sirius-bps` 提交同步 `SIRIUS_BPS_DMABUF`。BPS 直接从采集页读取并写入 P010 页。往返各有 24 字节消息正文及描述符，像素不经过 socket。帧处理期间调用方独占输入和输出，完成后才能重新入队或交给下游。CPU 访问共享页需配对调用 `DMA_BUF_IOCTL_SYNC`。
+- [内核 UAPI](../kernel/linux-sirius/include/uapi/linux/sirius_bps.h) 和 [Python 示例](../glue/isp/fd_bps.py)给出了参数布局。全幅 RAW 行跨度可用 5040 或 5056，合并模式可用 2528 或 2560。P010 的 Y、UV 在同一 fd 中连续排列，行跨度均为宽度乘 2，小端 16 位字的高 10 位有效。DMA-BUF 长度需按页对齐。
+- 硬件完成去马赛克、单位增益白平衡、全范围 BT.601 矩阵变换和色度下采样。每批重新建立固件会话。IPE 仅验证到会话和输入输出配置，尚未接入自动曝光、自动白平衡、自动对焦或原厂画质调校。系统相机应用和 libcamera 仍走原有预览路径。

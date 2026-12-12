@@ -45,6 +45,7 @@ glue/
   manifest               # 构建时由 kernel/gen-glue-manifest.sh 生成
   bin/                   # adsprpcd、pd-mapper、uimsel/uimwatch、hexagonrpcd、ssccli、sirius-remodeset
   scripts/               # 设备脚本、生成器（sirius-kernel-glue）、sirius-glue-setup、CLI 工具
+  isp/                   # 离线 BPS 接口及 Unix socket DMA-BUF 工具
   lib/                   # 私有运行库闭包（~7.6M），来源见 glue/lib/README.md
   units/                 # 设备 systemd unit（含 rmtfs drop-in、tmp.mount mask）
   units.enable           # <unit> <target> 列表
@@ -95,6 +96,7 @@ fastboot flash system build/kernel-<版本>.img && fastboot reboot
 - systemd 关机阶段进入内存中的 exitrd，确认 `system` 及其绑定挂载已卸载后写入 `system`，再重启。单分区升级中途断电时可用 Fastboot 恢复。
 - 镜像基础版本取 `CHANGELOG.md` 最新的数字版本标题。`Unreleased` 有变更条目时，文件名和镜像内版本都追加 `+`（如 `kernel-3.0+.img`、`kernel-3.0+.tar.xz` 和 `v3.0+`）。缺少版本文件的旧镜像显示 `unknown`。正式发布前将变更归入新版本条目，重新构建，默认上传 `kernel-<版本>.tar.xz`。
 - `./build.sh kernel` 直接生成 `build/kernel-<版本>.img` 和 `build/kernel-<版本>.tar.xz`。归档通过 GNU `tar` 和并行 `xz` 生成，顶层仅包含镜像文件。指定 `OUT` 时，归档随镜像输出到同一目录。Fastboot 刷机使用解包后的 `.img`。
+- `sirius_icp` 是内核树内模块，随 `modules_install` 安装到 `lib/modules/<版本>/kernel/drivers/media/platform/qcom/sirius-icp/`。ICP 节点直接定义在 `sdm710-xiaomi-sirius.dts`，打包脚本使用内核生成的 DTB。原厂 vendor 由 glue 按需只读挂载，缺失时只影响[离线 ISP](CAMERA.md#7-离线硬件-isp)。
 - `./build.sh kernel` 打包完成后用 `resize2fs -M` 缩小导出的 ext4 镜像。指定 `IMG_SIZE` 可导出固定大小。首次启动时，initrd 会在挂载前把文件系统扩到整个 `system` 分区。
 - 镜像和归档的权限均为 `0644`。通过 `sudo ./build.sh kernel` 构建时，两者的属主和属组均归还给调用者。rootfs 树与 `workspace/build/base` 属 root。
 - **升级兼容**：`旧 rootfs + 新 system` 通常安全（旧 `/etc` 同名覆盖优先）；`新 rootfs + 旧 system` **会坏**（缺 `glue/run`、tmpfiles 等）。首次引入 glue 的版本（2026-11-15 起）须两边同批刷写。

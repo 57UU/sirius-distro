@@ -7,8 +7,9 @@
 # or what is inserted are either skipped or only run with --full.
 #
 # Usage:  sudo /mnt/sysmod/glue/scripts/sirius-test            # fast (default)
-#         sudo /mnt/sysmod/glue/scripts/sirius-test --full     # + conditional checks
+#         sudo /mnt/sysmod/glue/scripts/sirius-test --full     # + all ISP sizes and conditional checks
 #         sudo /mnt/sysmod/glue/scripts/sirius-test --no-wait  # do not wait for boot readiness
+# Both modes use synthetic ISP frames and never start the camera sensor.
 #
 # Exit code: 0 all checks passed (skips are fine), 1 if any FAIL.
 set -u
@@ -22,7 +23,7 @@ for arg in "$@"; do
         --full) FULL=1 ;;
         --fast) FULL=0 ;;
         --no-wait) WAIT=0 ;;
-        -h|--help) sed -n '2,15p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,/^set -u$/s/^# \{0,1\}//p' "$SELF"; exit 0 ;;
         *) echo "unknown option: $arg (use --help)" >&2; exit 2 ;;
     esac
 done
@@ -351,7 +352,36 @@ connected=$(for s in /sys/class/drm/card0-*/status; do [ "$(cat "$s" 2>/dev/null
 [ -n "$connected" ] && pass "显示屏已连接 ($(basename "$(dirname "$connected")"))" || fail "没有 connected 的 DRM 接口"
 check "触摸设备" test -e /dev/input/sirius-touch
 check "4 个输入软链" sh -c '[ "$(ls /dev/input/sirius-* 2>/dev/null | wc -l)" = 4 ]'
-check "相机 video 节点" sh -c 'ls /dev/video* >/dev/null 2>&1'
+check "相机 CAMSS 采集节点" grep -qx msm_vfe0_video0 /sys/class/video4linux/video*/name
+
+# Both commands finish with the four-frame synthetic DMA-BUF test. Check
+# the driver's completion report as well as the userspace pixel checks.
+check_camera_isp() {
+    local mode=dma label="离线 ISP / DMA-BUF 零拷贝 4 帧" output report rc
+    if [ "$FULL" = 1 ]; then
+        mode=verify
+        label="离线 ISP 三种分辨率 / 批处理 / DMA-BUF 零拷贝 4 帧"
+    fi
+    if output=$(timeout -k 3s 30s "$GLUE/scripts/sirius-isp" "$mode" 2>&1); then
+        report=${output##*$'\n'}
+        if [[ " $report " == *" phase=complete "* && " $report " == *" result=0 "* &&
+              " $report " == *" frames=4 "* && " $report " == *" dma_frames=4 "* &&
+              " $report " == *" opened=1 "* && " $report " == *" closed=1 "* ]]; then
+            pass "$label"
+        else
+            fail "$label" "驱动回执异常，${report:-未收到回执}"
+        fi
+    else
+        rc=$?
+        case "$rc" in
+            75) skip "$label" "相机或 ISP 正在使用" ;;
+            124) fail "$label" "自检超过 30 秒" ;;
+            137) fail "$label" "自检被强制终止" ;;
+            *) fail "$label" "sirius-isp $mode 退出码 $rc，${output##*$'\n'}" ;;
+        esac
+    fi
+}
+check_camera_isp
 
 section "无线 / 蓝牙 / 调制解调器"
 check "WLAN phy0" test -d /sys/class/ieee80211/phy0
@@ -472,7 +502,7 @@ if [ "$FULL" = 1 ]; then
         fi
     done
 
-    skip "音频播放 / PD 功率 / 摄像头出图" "交互类测试，不自动执行"
+    skip "音频播放 / PD 功率 / 摄像头实拍" "交互类测试，不自动执行"
 fi
 
 # ---------------------------------------------------------------------------

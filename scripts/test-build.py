@@ -177,6 +177,82 @@ esac
                 self.assertIsNone(r['work'])
 
 
+class KernelIspTests(unittest.TestCase):
+    kernel = Path(os.environ.get('KERNEL_SRC') or REPO / 'kernel/linux-sirius').resolve()
+    driver = kernel / 'drivers/media/platform/qcom/sirius-icp'
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix='build-isp-', dir=SCRATCH)
+        self.addCleanup(directory.cleanup)
+        self.work = Path(directory.name)
+
+    @unittest.skipUnless(shutil.which('cc'), 'requires a host C compiler')
+    def test_icp_protocol_and_dma_geometry(self):
+        if not self.driver.is_dir():
+            self.skipTest('requires the linux-sirius submodule')
+        test = self.work / 'test-protocol'
+        # Use the host's exported Linux headers for common types.
+        subprocess.run(['cc', '-idirafter', self.kernel / 'include/uapi',
+                        '-Wall', '-Wextra', '-Werror', 'protocol.c', 'tests/protocol.c', '-o', test],
+                       cwd=self.driver, check=True, env=dict(os.environ, TMPDIR=str(self.work)))
+        subprocess.run([test], check=True)
+
+    def test_modules_installed_in_one_kernel_pass(self):
+        stage = self.work / 'tree'
+        (stage / 'lib/modules/test-release').mkdir(parents=True)
+        with patch.object(kernel_build, 'run') as run:
+            kernel_build.stage_modules(stage, self.kernel, 'depmod')
+        install, index = [c.args for c in run.call_args_list]
+        self.assertIn(f'INSTALL_MOD_PATH={stage}', install)
+        self.assertEqual(install[-1], 'modules_install')
+        self.assertFalse(any(str(arg).startswith(('M=', 'MO=')) for arg in install))
+        self.assertEqual(index, ('depmod', '-b', stage, '-a', 'test-release'))
+
+    @unittest.skipUnless(shutil.which('modinfo'), 'requires kmod')
+    def test_sirius_icp_is_an_in_tree_module(self):
+        if not (self.kernel / 'modules.order').is_file():
+            self.skipTest('requires the built Sirius kernel modules')
+        module = self.driver / 'sirius_icp.ko'
+        self.assertTrue(module.is_file())
+        for key, value in [('intree', 'Y'), ('firmware', kernel_build.ICP_FIRMWARE)]:
+            self.assertEqual(subprocess.check_output(
+                ['modinfo', '-F', key, module], text=True).strip(), value)
+
+    def test_factory_isp_link_is_supplied_by_vendor_mount(self):
+        firmware = self.work / 'firmware'
+        kernel_build.stage_firmware(firmware)
+        path = firmware / kernel_build.ICP_FIRMWARE
+        self.assertTrue(path.is_symlink())
+        mount = (REPO / 'glue/units/run-sirius-isp-vendor.mount').read_text()
+        self.assertIn(f'Where={path.readlink().parent.parent}\n', mount)
+        self.assertEqual(path.readlink().name, 'CAMERA_ICP.elf')
+
+    @unittest.skipUnless(shutil.which('fdtget'), 'requires fdtget')
+    def test_native_dtb_resolves_icp_providers_and_keeps_camss(self):
+        output = self.kernel / 'arch/arm64/boot/dts/qcom' / kernel_build.DTB
+        if not output.is_file():
+            self.skipTest('requires the built Sirius DTB')
+
+        def cells(dtb, node, prop):
+            return subprocess.check_output(
+                ['fdtget', '-t', 'x', dtb, '/soc@0/' + node, prop], text=True).split()
+
+        icp = 'icp@ac10000'
+        smmu, = cells(output, 'iommu@15000000', 'phandle')
+        icp_streams = cells(output, icp, 'iommus')
+        self.assertEqual(icp_streams[::3], [smmu] * 5)
+        self.assertEqual(icp_streams[1::3], ['107a', '1020', '1040', '1030', '1050'])
+        self.assertEqual(icp_streams[2::3], ['0', '8', '8', '0', '0'])
+        self.assertEqual(cells(output, 'isp@acb3000', 'iommus')[1::3],
+                         ['808', '810', 'c08', 'c10'])
+        camcc, = cells(output, 'clock-controller@ad00000', 'phandle')
+        self.assertEqual(cells(output, icp, 'power-domains')[::2], [camcc] * 4)
+        self.assertEqual(len(cells(output, icp, 'clocks')), 38)
+        name = subprocess.check_output(
+            ['fdtget', output, '/soc@0/' + icp, 'firmware-name'], text=True).strip()
+        self.assertEqual(name, kernel_build.ICP_FIRMWARE)
+
+
 class KernelArchiveTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix='build-kernel-', dir=SCRATCH)

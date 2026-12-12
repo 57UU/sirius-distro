@@ -17,3 +17,4 @@ sirius-modem-uim-watch.service  multi-user.target
 sirius-wifi-auto.timer          timers.target
 sirius-zram.service             multi-user.target
 wifi-shutdown.service           multi-user.target
+run-sirius-isp-vendor.automount local-fs.target
