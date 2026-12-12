@@ -19,6 +19,9 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 ### 修复
 
 - kernel: 修复同时启动视频硬解和硬编时第二个任务失败的问题，支持 H.264 与 HEVC 硬件转码。
+- kernel: 修复 Venus 在 HEVC 播放结束时卡住、VP9 退出时固件异常的问题。
+- system: H.264、HEVC 和 Main10 的 VA-API 解码支持多帧排队，减少逐帧等待。已导出的画面仍会等硬件写完再交给应用。
+- 构建工具: 新增可选的 Sirius 版 FFmpeg，修复 V4L2 M2M 的 Main10 解码、短片启动丢帧和非对齐尺寸编码问题。
 
 ## [3.1.1](https://github.com/57UU/sirius-distro/compare/v3.1...v3.1.1) - 2026-12-08
 

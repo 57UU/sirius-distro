@@ -11,6 +11,7 @@
 #   ./build.sh kernel        模块+固件+glue -> build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz
 #                            需先 ./build.sh initrd。打包需要 GNU tar、xz 和 root/NOPASSWD sudo。
 #   ./build.sh vaapi         可选重编 arm64 Venus 用户态驱动 -> build/vaapi/（kernel 默认打包 glue/vaapi/）
+#   ./build.sh ffmpeg        可选的 arm64 FFmpeg（Venus V4L2 补丁）-> build/ffmpeg/
 #   ./build.sh rootfs-gnome  构建+打包 GNOME rootfs（需 sudo + SIRIUS_BASE）
 #   ./build.sh rootfs-server 构建+打包 server rootfs（需 sudo + SIRIUS_BASE）
 #   ./build.sh all           依次 initrd -> boot -> kernel -> rootfs-gnome -> rootfs-server
@@ -29,6 +30,7 @@
 #   SIRIUS_BASE  原始 trixie arm64 树（默认 $SCRATCH/base；rootfs 目标必需）
 #   CROSS_COMPILE 交叉前缀（默认按主机架构：aarch64 空 / 其他 aarch64-linux-gnu-）
 #   VAAPI_CROSS_FILE  可选的 Meson 交叉编译配置，默认按 Debian arm64 multiarch 生成
+#   FFMPEG_ARCHIVE   FFmpeg 7.1.6 源码包（默认 $SCRATCH/ffmpeg/ffmpeg_7.1.6.orig.tar.xz）
 #   KERNEL_SRC / IMG_SIZE / IMG_LABEL / ARCH / JOBS 等透传给子脚本
 set -euo pipefail
 usage() { sed -n '2,/^set -/{ /^set -/d; s/^# \{0,1\}//; p; }' "$0"; }
@@ -47,7 +49,7 @@ for arg in "$@"; do
   esac
 done
 case "$TARGET" in
-  initrd|boot|kernel|vaapi|rootfs-gnome|rootfs-server|all|clean) ;;
+  initrd|boot|kernel|vaapi|ffmpeg|rootfs-gnome|rootfs-server|all|clean) ;;
   '') usage; exit 1 ;;
   *) echo "未知构建目标：$TARGET" >&2; exit 2 ;;
 esac
@@ -228,6 +230,10 @@ case "$TARGET" in
   boot)          cmd_boot ;;
   kernel)        cmd_kernel ;;
   vaapi)         cmd_vaapi ;;
+  ffmpeg)
+    bash "$DISTRO/src/ffmpeg/build.sh"
+    fix_owner "$OUT_DIR/ffmpeg" "$OUT_DIR/ffmpeg"/* "$OUT_DIR/ffmpeg-7.1.6-sirius-arm64.tar.xz"
+    ;;
   rootfs-gnome)  cmd_rootfs gnome ;;
   rootfs-server) cmd_rootfs server ;;
   all)           cmd_initrd; cmd_boot; cmd_kernel; cmd_rootfs gnome; cmd_rootfs server ;;

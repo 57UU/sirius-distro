@@ -9,6 +9,8 @@
 开机时 [sirius-vaapi.conf](../tmpfiles.d/sirius-vaapi.conf) 在 Debian arm64 的 DRI 目录中创建
 `msm_drv_video.so` 和 `venus_drv_video.so` 两个入口。已有同名文件或链接会保留。
 本目录的相对软链接也支持直接指定 `LIBVA_DRIVERS_PATH=/mnt/sysmod/glue/vaapi` 试用。
+H.264 和 HEVC 直写路径默认最多同时提交 4 帧。可用 `VENUS_VAAPI_SYNC=1` 对照逐帧同步，
+或用 `VENUS_VAAPI_FORCE_COPY=1` 回退到 MMAP 拷贝。已导出给外部应用的表面继续同步写入。
 
 ## 更新预编译件
 

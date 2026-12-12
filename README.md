@@ -95,7 +95,7 @@ sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.tar.xz
 | Camera       | Partial       | IMX363 rear only, very unstable |
 | Fingerprint  | Broken        |      |
 | Video decode | Working       | H.264 VP8 VP9 HEVC MPEG-2 |
-| Video encode | Working      | ffmpeg <= 9.1 segfaults on non-32-aligned height (fixed in upstream) |
+| Video encode | Working      | For unaligned V4L2 input use [Sirius FFmpeg](src/ffmpeg/README.md) or VA-API |
 | VA-API       | Working  | |
 | Sleep        | Partial       | s2idle works; deep/S3 unsupported |
 
@@ -151,6 +151,7 @@ charging / battery profile / SMB1355: see `docs/CHARGING.md`.
 ./build.sh boot          # U-Boot     -> build/boot.img
 ./build.sh kernel        # 生成 build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz（需先 initrd）
 ./build.sh vaapi         # 可选重编 Venus 用户态驱动 -> build/vaapi/，更新预编译件见 glue/vaapi/README.md
+./build.sh ffmpeg        # 可选的独立 FFmpeg 和 ffprobe，源码包与依赖见 src/ffmpeg/README.md
 ./build.sh rootfs-gnome  # GNOME rootfs -> build/debian-trixie-sirius-gnome-<日期时间>.simg
 ./build.sh rootfs-server # server rootfs -> build/debian-trixie-sirius-server-<日期时间>.simg
 ./build.sh rootfs-gnome --no-tmp # 改用 workspace/build/rootfs/，保留工作树

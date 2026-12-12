@@ -8,7 +8,7 @@ if [[ ${1:-} = --concurrent ]]; then
 fi
 repo=$(cd "$(dirname "$0")/.." && pwd)
 export LIBVA_DRIVERS_PATH=${1:-${OUT_DIR:-$repo/build}/vaapi}
-unset LIBVA_DRIVER_NAME VENUS_VAAPI_EXPERIMENTAL_HEVC_DECODE VENUS_VAAPI_FORCE_COPY
+unset LIBVA_DRIVER_NAME VENUS_VAAPI_EXPERIMENTAL_HEVC_DECODE VENUS_VAAPI_FORCE_COPY VENUS_VAAPI_SYNC
 device=/dev/dri/renderD128
 scratch=${SCRATCH:-$repo/workspace/build}
 mkdir -p "$scratch"
@@ -59,6 +59,30 @@ for sw in yuv420p yuv420p10le; do
   check_decode "$clip" "$hw" "$sw" DMABUF
   VENUS_VAAPI_FORCE_COPY=1 check_decode "$clip" "$hw" "$sw" MMAP
 done
+
+# Test the discard path separately. A client sending frames to null need
+# never call vaSyncSurface, but closing must still retire every DMA-BUF.
+if command -v strace >/dev/null; then
+  for sync in 0 1; do
+    VENUS_VAAPI_SYNC=$sync strace -fz -e trace=ioctl -o "$work/queue" \
+      "${ff[@]}" -threads:v 1 -hwaccel vaapi -hwaccel_device "$device" \
+      -hwaccel_output_format vaapi -i "$work/hevc-yuv420p.mp4" -f null -
+    awk -v sync="$sync" '
+      /VIDIOC_QBUF, .*VIDEO_CAPTURE_MPLANE.*MEMORY_DMABUF/ { sent++; depth++; if (depth > peak) peak = depth }
+      /VIDIOC_DQBUF, .*VIDEO_CAPTURE_MPLANE.*MEMORY_DMABUF/ { depth--; if (depth < 0) exit 1 }
+      END {
+        print "HEVC DMA-BUF sync=" sync ", queued=" sent ", peak=" peak ", pending=" depth
+        if (sent != 30 || depth || peak > 4 || (sync ? peak != 1 : peak < 2)) exit 1
+      }
+    ' "$work/queue"
+  done
+fi
+
+# Export to DRM PRIME, including reuse of previously exported surfaces.
+"${ff[@]}" -hwaccel vaapi -hwaccel_device "$device" -hwaccel_output_format vaapi \
+  -i "$work/hevc-yuv420p10le.mp4" -vf hwmap=mode=read,format=drm_prime \
+  -progress pipe:1 -f null - | grep -x 'frame=30' >/dev/null
+echo "PASS Main10 DRM PRIME export"
 
 # Reopen the encoder after HEVC decode and check both stride and height padding.
 for size in 640x480 1280x720 854x480; do
