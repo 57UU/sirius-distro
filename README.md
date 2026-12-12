@@ -97,7 +97,7 @@ sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.tar.xz
 | Camera       | Partial       | [doc](docs/CAMERA.md) |
 | Fingerprint  | Broken        |      |
 | Video decode | Working       | H.264 VP8 VP9 HEVC MPEG-2 |
-| Video encode | Working      | For unaligned V4L2 input use [Sirius FFmpeg](src/ffmpeg/README.md) or VA-API |
+| Video encode | Working      | For unaligned V4L2 input see [note](docs/FFMPEG-V4L2-M2M.md)|
 | VA-API       | Working  | |
 | Sleep        | Partial       | s2idle works; deep/S3 unsupported |
 
