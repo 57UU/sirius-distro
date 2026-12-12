@@ -11,3 +11,7 @@
 	path = uboot
 	url = https://github.com/57UU/u-boot.git
 	branch = sirius/v2.0
+[submodule "src/venus-vaapi-driver"]
+	path = src/venus-vaapi-driver
+	url = https://github.com/57UU/venus-vaapi-driver.git
+	branch = main

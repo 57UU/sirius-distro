@@ -1,0 +1,193 @@
+--- a/libavcodec/v4l2_buffers.c
++++ b/libavcodec/v4l2_buffers.c
+@@ -29,6 +29,7 @@
+ #include <poll.h>
+ #include "libavcodec/avcodec.h"
+ #include "libavutil/pixdesc.h"
++#include "libavutil/imgutils.h"
+ #include "refstruct.h"
+ #include "v4l2_context.h"
+ #include "v4l2_buffers.h"
+@@ -312,6 +313,7 @@
+
+     /* fixup special cases */
+     switch (avbuf->context->av_pix_fmt) {
++    case AV_PIX_FMT_P010LE:
+     case AV_PIX_FMT_NV12:
+     case AV_PIX_FMT_NV21:
+         if (avbuf->num_planes > 1)
+@@ -370,6 +372,38 @@
+         is_planar_format = 1;
+     }
+
++    /* The kernel can round the NV12 allocation up to 128 bytes by 32
++     * lines. Copy visible rows only. The UV plane follows the padded Y. */
++    if (pixel_format == V4L2_PIX_FMT_NV12 && out->num_planes == 1) {
++        const int pitch = out->plane_info[0].bytesperline;
++        const size_t length = out->plane_info[0].length;
++        uint8_t *dst = out->plane_info[0].mm_addr;
++        size_t uv_offset, used;
++
++        if (frame->width <= 0 || frame->height <= 0 ||
++            (frame->width | frame->height) & 1 ||
++            pitch < frame->width || height < frame->height ||
++            height > length / pitch)
++            return AVERROR(EINVAL);
++        uv_offset = (size_t)pitch * height;
++        if (AV_CEIL_RSHIFT(height, 1) > (length - uv_offset) / pitch)
++            return AVERROR(EINVAL);
++        used = uv_offset + (size_t)pitch * AV_CEIL_RSHIFT(height, 1);
++        if (pitch != frame->width || height != frame->height) {
++            memset(dst, 16, uv_offset);
++            memset(dst + uv_offset, 128, used - uv_offset);
++        }
++        av_image_copy_plane(dst, pitch, frame->data[0], frame->linesize[0],
++                            frame->width, frame->height);
++        av_image_copy_plane(dst + uv_offset, pitch, frame->data[1], frame->linesize[1],
++                            frame->width, frame->height / 2);
++        if (V4L2_TYPE_IS_MULTIPLANAR(out->buf.type))
++            out->planes[0].bytesused = used;
++        else
++            out->buf.bytesused = used;
++        return 0;
++    }
++
+     if (!is_planar_format) {
+         const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(frame->format);
+         int planes_nb = 0;
+--- a/libavcodec/v4l2_fmt.c
++++ b/libavcodec/v4l2_fmt.c
+@@ -51,6 +51,9 @@
+     { AV_FMT(YUV410P),     AV_CODEC(RAWVIDEO),    V4L2_FMT(YUV410) },
+     { AV_FMT(YUV410P),     AV_CODEC(RAWVIDEO),    V4L2_FMT(YVU410) },
+     { AV_FMT(NV12),        AV_CODEC(RAWVIDEO),    V4L2_FMT(NV12) },
++#ifdef V4L2_PIX_FMT_P010
++    { AV_FMT(P010LE),      AV_CODEC(RAWVIDEO),    V4L2_FMT(P010) },
++#endif
+     { AV_FMT(NONE),        AV_CODEC(MJPEG),       V4L2_FMT(MJPEG) },
+     { AV_FMT(NONE),        AV_CODEC(MJPEG),       V4L2_FMT(JPEG) },
+ #ifdef V4L2_PIX_FMT_SRGGB8
+--- a/libavcodec/v4l2_m2m.c
++++ b/libavcodec/v4l2_m2m.c
+@@ -78,6 +78,7 @@
+     if (ret < 0)
+         return ret;
+
++    s->is_venus = !strcmp((const char *)cap.driver, "qcom-venus");
+     av_log(log_ctx, probe ? AV_LOG_DEBUG : AV_LOG_INFO,
+                      "driver '%s' on card '%s' in %s mode\n", cap.driver, cap.card,
+                      v4l2_mplane_video(&cap) ? "mplane" :
+@@ -172,6 +173,28 @@
+         goto error;
+     }
+
++    if (s->is_venus && s->avctx && av_codec_is_encoder(s->avctx->codec) &&
++        s->output.type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE &&
++        s->output.format.fmt.pix_mp.pixelformat == V4L2_PIX_FMT_NV12 &&
++        (s->output.format.fmt.pix_mp.width != s->avctx->width ||
++         s->output.format.fmt.pix_mp.height != s->avctx->height)) {
++        struct v4l2_selection crop = {
++            .type = V4L2_BUF_TYPE_VIDEO_OUTPUT,
++            .target = V4L2_SEL_TGT_CROP,
++            .r.width = s->avctx->width,
++            .r.height = s->avctx->height,
++        };
++        if (ioctl(s->fd, VIDIOC_S_SELECTION, &crop) < 0) {
++            ret = AVERROR(errno);
++            goto error;
++        }
++        if (crop.r.left || crop.r.top || crop.r.width != s->avctx->width ||
++            crop.r.height != s->avctx->height) {
++            ret = AVERROR(EINVAL);
++            goto error;
++        }
++    }
++
+     ret = ff_v4l2_context_init(&s->output);
+     if (ret) {
+         av_log(log_ctx, AV_LOG_ERROR, "no v4l2 output context's buffers\n");
+--- a/libavcodec/v4l2_m2m.h
++++ b/libavcodec/v4l2_m2m.h
+@@ -53,6 +53,7 @@
+     sem_t refsync;
+     atomic_uint refcount;
+     int reinit;
++    int is_venus;
+
+     /* null frame/packet received */
+     int draining;
+--- a/libavcodec/v4l2_m2m_dec.c
++++ b/libavcodec/v4l2_m2m_dec.c
+@@ -23,6 +23,7 @@
+
+ #include <linux/videodev2.h>
+ #include <sys/ioctl.h>
++#include <poll.h>
+ #include "libavutil/pixfmt.h"
+ #include "libavutil/pixdesc.h"
+ #include "libavutil/opt.h"
+@@ -34,7 +35,7 @@
+ #include "v4l2_m2m.h"
+ #include "v4l2_fmt.h"
+
+-static int v4l2_try_start(AVCodecContext *avctx)
++static int v4l2_try_start(AVCodecContext *avctx, int must_start)
+ {
+     V4L2m2mContext *s = ((V4L2m2mPriv*)avctx->priv_data)->context;
+     V4L2Context *const capture = &s->capture;
+@@ -57,6 +58,22 @@
+     /* 2. get the capture format */
+     capture->format.type = capture->type;
+     ret = ioctl(s->fd, VIDIOC_G_FMT, &capture->format);
++    if (ret && s->is_venus && (errno == EINVAL || errno == EAGAIN)) {
++        /* CAPTURE is undefined until Venus has parsed the stream header.
++         * Do not run ahead and discard packets while the input queue fills. */
++        struct pollfd pfd = { .fd = s->fd, .events = POLLPRI };
++
++        do {
++            ret = poll(&pfd, 1, must_start ? 2000 : 50);
++        } while (ret < 0 && errno == EINTR);
++        if (ret < 0)
++            return AVERROR(errno);
++        if (!ret)
++            return AVERROR(must_start ? ETIMEDOUT : EAGAIN);
++        if (!(pfd.revents & POLLPRI))
++            return AVERROR(EIO);
++        ret = ioctl(s->fd, VIDIOC_G_FMT, &capture->format);
++    }
+     if (ret) {
+         av_log(avctx, AV_LOG_WARNING, "VIDIOC_G_FMT ioctl\n");
+         return ret;
+@@ -143,6 +160,8 @@
+     if (!s->buf_pkt.size) {
+         ret = ff_decode_get_packet(avctx, &s->buf_pkt);
+         if (ret < 0) {
++            if (ret == AVERROR(EAGAIN) && s->is_venus && !capture->streamon)
++                return ret;
+             if (ret == AVERROR(EAGAIN))
+                 return ff_v4l2_context_dequeue_frame(capture, frame, 0);
+             else if (ret != AVERROR_EOF)
+@@ -153,6 +172,12 @@
+     if (s->draining)
+         goto dequeue;
+
++    if (s->is_venus && !s->buf_pkt.size && output->streamon && !capture->streamon) {
++        ret = v4l2_try_start(avctx, 1);
++        if (ret)
++            return ret;
++    }
++
+     ret = ff_v4l2_context_enqueue_packet(output, &s->buf_pkt);
+     if (ret < 0 && ret != AVERROR(EAGAIN))
+         goto fail;
+@@ -162,7 +187,9 @@
+         av_packet_unref(&s->buf_pkt);
+
+     if (!s->draining) {
+-        ret = v4l2_try_start(avctx);
++        ret = v4l2_try_start(avctx, ret == AVERROR(EAGAIN));
++        if (s->is_venus && ret)
++            return ret;
+         if (ret) {
+             /* cant recover */
+             if (ret != AVERROR(ENOMEM))

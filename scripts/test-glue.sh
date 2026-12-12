@@ -82,6 +82,29 @@ while read -r kind a b; do
 done < "$FIX/manifest"
 check "at least one unit linked" test "$units" -gt 0
 
+# The VA driver lives in the system image. libva looks under /usr on
+# userdata, where a distribution driver or a user override may already exist.
+check "VA-API tmpfiles rule linked" test -L "$RUN/tmpfiles.d/sirius-vaapi.conf"
+check "VA-API standalone MSM alias" test "$(readlink "$FIX/vaapi/msm_drv_video.so")" = venus_drv_video.so
+if command -v systemd-tmpfiles >/dev/null; then
+    VA_ROOT=$TMP/va-root
+    DRI=$VA_ROOT/usr/lib/aarch64-linux-gnu/dri
+    mkdir -p "$VA_ROOT/run/tmpfiles.d" "$DRI"
+    cp -L "$RUN/tmpfiles.d/sirius-vaapi.conf" "$VA_ROOT/run/tmpfiles.d/"
+    va_links() { systemd-tmpfiles --create --root="$VA_ROOT" sirius-vaapi.conf; }
+    check "VA-API tmpfiles setup" va_links
+    for name in msm venus; do
+        link=$DRI/${name}_drv_video.so
+        check "libva $name resolves to glue" test "$(readlink "$link")" = /mnt/sysmod/glue/vaapi/venus_drv_video.so
+        rm -f "$link"
+    done
+    touch "$DRI/msm_drv_video.so"
+    ln -s /custom/driver.so "$DRI/venus_drv_video.so"
+    check "VA-API tmpfiles with overrides" va_links
+    check "preserve packaged VA driver" test -f "$DRI/msm_drv_video.so"
+    check "preserve custom VA symlink" test "$(readlink "$DRI/venus_drv_video.so")" = /custom/driver.so
+fi
+
 # tmp.mount is masked by the store's /dev/null symlink, so the phone uses
 # the /tmp directory on userdata instead of mounting a memory filesystem.
 check "tmp.mount resolves to a mask" test "$(readlink -f "$OUT/tmp.mount")" = /dev/null

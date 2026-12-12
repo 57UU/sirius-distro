@@ -14,10 +14,17 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 ### 新增
 
 - kernel: 新增后置主摄离线硬件 ISP 工具 `sirius-isp`，可通过原厂 vendor 固件将 RAW10 处理为彩色 P010，并支持跨进程零拷贝传帧。[使用说明](docs/CAMERA.md#7-离线硬件-isp)
+- system: **内核镜像内置 Venus VA-API 驱动**，支持 H.264、HEVC Main/Main10、VP8、VP9 硬解和 H.264、HEVC Main、VP8 硬编。升级后使用 Debian 的 libva 即可自动发现驱动。
+- system: 一键自检加入 VA-API，支持用 `sirius-test --vaapi --full` 单独测试 H.264 和 HEVC 硬编硬解。
+- rootfs: GNOME 和 Server 默认安装 VA-API 运行库及 `vainfo`，开机即可检查硬件编解码能力。实际编解码自检还需安装 `ffmpeg`。
 
 ### 修复
 
 - kernel: 修复后置主摄在息屏后无法启动、拍摄中途息屏后画面冻结的问题，并修正应用读取的像素速率和初始曝光上限。
+- kernel: 修复同时启动视频硬解和硬编时第二个任务失败的问题，支持 H.264 与 HEVC 硬件转码。
+- kernel: 修复 Venus 在 HEVC 播放结束时卡住、VP9 退出时固件异常的问题。
+- system: H.264、HEVC 和 Main10 的 VA-API 解码支持多帧排队，减少逐帧等待。已导出的画面仍会等硬件写完再交给应用。
+- 构建工具: 新增可选的 Sirius 版 FFmpeg，修复 V4L2 M2M 的 Main10 解码、短片启动丢帧和非对齐尺寸编码问题。
 
 ## [3.1.1](https://github.com/57UU/sirius-distro/compare/v3.1...v3.1.1) - 2026-12-08
 
