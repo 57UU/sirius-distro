@@ -13,7 +13,7 @@
 |---|---|
 | 与内核/驱动/固件/QRTR/FastRPC 耦合的 unit、脚本、二进制 | 发行版包、Orbital/GNOME、桌面与用户策略 |
 | 设备 udev 规则、模块加载、tmpfiles、ALSA UCM、Sensor Core 配置 | **flavor 策略**（server/gnome 行为不同的配置，如 logind 电源键） |
-| 设备层私有运行库（glibc 与 GLib 家族由 rootfs 提供，其余自带） | 用户可改的 `/etc`、CLI 工具（`sirius-screen` 等） |
+| 设备层私有运行库、Venus VA-API 硬件后端 | 用户可改的 `/etc`、CLI 工具、libva 和使用它的应用 |
 | 设备相关、**flavor 中立**的运行期配置（经 `glue/run/` 链进 `/run`） | OS 底座服务与工具（见 §2 第 5 项） |
 
 `system` 镜像为两 flavor 共用，因此 flavor 策略必须留 `userdata`。
@@ -24,7 +24,7 @@
 
 1. **唯一执行入口**：`/usr/lib/systemd/system-generators/sirius-kernel-glue`（4 行 stub，转发 `$@` 到 `/mnt/sysmod/glue/scripts/sirius-kernel-glue`）。
 2. **挂载点**：initrd 将 `system` 分区 `ro` 挂到 `/mnt/sysmod`，并 bind `lib/modules/<uname -r>`、`lib/firmware` 进新根（缺失时回落 rootfs 空目录）。
-3. **运行库 ABI 下限**：rootfs 提供 `glibc >= 2.38`（trixie 2.41 可用，bookworm 2.36 不可）及 `GLib 2.x` 家族（`libglib-2.0`/`libgio-2.0`/`libgobject-2.0`/`libgmodule-2.0`）。
+3. **运行库 ABI 下限**：rootfs 提供 `glibc >= 2.38`（trixie 2.41 可用，bookworm 2.36 不可）及 `GLib 2.x` 家族（`libglib-2.0`/`libgio-2.0`/`libgobject-2.0`/`libgmodule-2.0`）。使用 VA-API 时，应用还需要 Debian 提供的 libva、libdrm 和 C++ 运行库，见 §4。
 4. **首启 preset**：`/etc/systemd/system-preset/50-sirius-glue.preset`（`disable adsprpcd-* / sirius-* / bt-addr.service / pd-mapper.service / wifi-shutdown.service`），防止 systemd 首启将 generator 单元固化进 `/etc`。
 5. **运行时底座服务契约**（均在 `SIRIUS_BASE_PKGS` 中，rootfs 不可删除或替换）：
 
@@ -46,6 +46,7 @@ glue/
   bin/                   # adsprpcd、pd-mapper、uimsel/uimwatch、hexagonrpcd、ssccli、sirius-remodeset
   scripts/               # 设备脚本、生成器（sirius-kernel-glue）、sirius-glue-setup、CLI 工具
   lib/                   # 私有运行库闭包（~7.6M），来源见 glue/lib/README.md
+  vaapi/                 # 供 Debian libva 加载的 arm64 Venus 驱动和许可证
   units/                 # 设备 systemd unit（含 rmtfs drop-in、tmp.mount mask）
   units.enable           # <unit> <target> 列表
   udev/rules.d/  modules-load.d/  modprobe.d/  tmpfiles.d/  network/  alsa/ucm2/SE/  sensors/
@@ -62,6 +63,7 @@ glue/
 
 ## 4. 运行库与打包策略
 
+- **VA-API 插件**随 `glue/vaapi/` 原样打包。它由 Debian 的 libva 加载，使用宿主进程的图形栈与 C++ 运行库，不设置私有 RUNPATH。开机时 `sirius-vaapi.conf` 用 tmpfiles 的 `L` 规则在 `/usr/lib/aarch64-linux-gnu/dri/` 建立 MSM 和 Venus 两个入口，保留管理员和发行版提供的同名文件。详见 [预编译件维护说明](../glue/vaapi/README.md)。
 - **RPATH 代替 `LD_LIBRARY_PATH`**：`kernel/build-kernel-img.py` 打包时用 `patchelf` 给 staging 树 ELF 写 RPATH（`bin` → `$ORIGIN/../lib`，`lib` → `$ORIGIN`），不污染 unit 内 `exec` 的 rootfs 程序（`iw`/`bluetoothctl` 等）。新增库需放实名 SONAME `.so` 进 `glue/lib`，刷机后用 `ldd /mnt/sysmod/glue/bin/* | grep 'not found'` 自检。
 - **manifest schema v1**：支持 `abi`、`unit`、`dropin`、`wants`、`run` 五类指令（未知行记日志忽略）；生成器只写 `/run/systemd/generator/`，`sirius-glue-setup.service` 负责 `/run/` 配置（重跑时依 `/run/sirius-glue/links` 清理旧链接）。
 - **永不阻塞启动**：glue/manifest 缺失、ABI 不符或 stub 不可执行时，写 `/dev/kmsg` 后 `exit 0`（设备服务降级，SSH 仍可用）。
@@ -114,5 +116,7 @@ systemctl cat sirius-sensors | head         # FragmentPath 在 /run/systemd/gene
 ls -l /var/lib/rmtfs                        # 4 项 partlabel 软链在位
 nmcli con show | grep -i cellular           # 从 /run 读到蜂窝 profile
 ldd /mnt/sysmod/glue/bin/* 2>/dev/null | grep 'not found'   # 期望为空
-sudo /mnt/sysmod/glue/scripts/sirius-test   # 一键硬件自检（--full 加外设项）
+vainfo --display drm --device /dev/dri/renderD128          # 需安装 vainfo，期望列出 Qualcomm Venus
+sudo /mnt/sysmod/glue/scripts/sirius-test   # 一键硬件自检，默认包含 VA-API
+sudo /mnt/sysmod/glue/scripts/sirius-test --vaapi --full  # 单测视频，含 FFmpeg 硬编硬解
 ```

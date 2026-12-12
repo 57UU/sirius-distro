@@ -7,7 +7,7 @@
 boot/       U-Boot 启动镜像（uboot/sirius-build.sh 打包）以及initrd源码
 firmware/   设备固件
 rootfs/     rootfs 烘焙：overlay（开机会拷进 / 的文件）+ 构建脚本
-src/        自研源码（sirius-remodeset）；第三方源码只留获取说明
+src/        自研源码、第三方源码获取说明
 orbital/    上游仪表盘（获取说明，用于server系统的简易管理GUI）
 kernel/     内核区：build-kernel-img.py（system 镜像打包）+ linux-sirius/（上游内核submodule，57UU/linux-sirius feat/sirius-7.3，需git submodule update --init）
 glue/       内核/设备耦合 userspace 层（unit/脚本/设备守护二进制/私有运行库/Sensor Core 配置/自检脚本/udev/模块加载/ALSA UCM/运行期配置/manifest）：随内核镜像打进 system 分区，升级内核相关服务只刷 system
@@ -96,6 +96,7 @@ sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.tar.xz
 | Fingerprint  | Broken        |      |
 | Video decode | Working       | H.264 VP8 VP9 HEVC MPEG-2 |
 | Video encode | Working      | ffmpeg <= 9.1 segfaults on non-32-aligned height (fixed in upstream) |
+| VA-API       | Working  | |
 | Sleep        | Partial       | s2idle works; deep/S3 unsupported |
 
 ## Sensors
@@ -149,6 +150,7 @@ charging / battery profile / SMB1355: see `docs/CHARGING.md`.
 ./build.sh initrd        # initramfs  -> workspace/build/initrd.cpio.gz
 ./build.sh boot          # U-Boot     -> build/boot.img
 ./build.sh kernel        # 生成 build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz（需先 initrd）
+./build.sh vaapi         # 可选重编 Venus 用户态驱动 -> build/vaapi/，更新预编译件见 glue/vaapi/README.md
 ./build.sh rootfs-gnome  # GNOME rootfs -> build/debian-trixie-sirius-gnome-<日期时间>.simg
 ./build.sh rootfs-server # server rootfs -> build/debian-trixie-sirius-server-<日期时间>.simg
 ./build.sh rootfs-gnome --no-tmp # 改用 workspace/build/rootfs/，保留工作树
@@ -157,7 +159,9 @@ charging / battery profile / SMB1355: see `docs/CHARGING.md`.
 ```
 
 `kernel` 目标需要 `patchelf`、GNU `tar` 和 `xz`，并须通过 `sudo ./build.sh kernel` 或免密 sudo 取得 root 权限。镜像里的 glue 必须是 root 所有。
-system 分区在 ABI 层面只依赖 rootfs 的 glibc（≥2.38）和 glib 家族，见
+镜像默认包含 Venus VA-API 驱动。更新 system 后，装有 `vainfo` 的设备可直接运行
+`vainfo --display drm --device /dev/dri/renderD128`，详见 [VA-API](docs/VENUS-NOTES.md#4-va-api)。
+设备守护进程依赖 rootfs 的 glibc（≥2.38）和 GLib 家族。VA-API 插件使用 Debian 的 libva、libdrm 和 C++ 运行库，见
 [docs/KERNEL-IMG-STORE.md](docs/KERNEL-IMG-STORE.md) §4。
 
 - 最终产物在 `build/`。
@@ -175,6 +179,7 @@ Thanks many opensource projects:
 - kernel for sdm710: https://gitlab.com/sdm670-mainline/linux
 - initrd: https://gitlab.com/sdm845-mainline/initrd
 - orbital(lite panel): https://github.com/AthBe1337/Orbital
+- Venus VA-API driver: https://github.com/snowf14k3/venus-vaapi-driver
 - firmware & config: https://wiki.nura.eco/wiki/Xiaomi_Mi_9_Lite_(xiaomi-pyxis)
 - uboot: https://gitlab.postmarketos.org/ellyq/u-boot
 - android reference: https://github.com/Rocky7842/android_kernel_xiaomi_sdm710

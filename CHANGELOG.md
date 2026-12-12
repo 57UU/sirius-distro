@@ -11,6 +11,15 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.1.1...HEAD)
 
+### 新增
+
+- system: **内核镜像内置 Venus VA-API 驱动**，支持 H.264、HEVC Main/Main10、VP8、VP9 硬解和 H.264、HEVC Main、VP8 硬编。升级后使用 Debian 的 libva 即可自动发现驱动。
+- system: 一键自检加入 VA-API，支持用 `sirius-test --vaapi --full` 单独测试 H.264 和 HEVC 硬编硬解。
+
+### 修复
+
+- kernel: 修复同时启动视频硬解和硬编时第二个任务失败的问题，支持 H.264 与 HEVC 硬件转码。
+
 ## [3.1.1](https://github.com/57UU/sirius-distro/compare/v3.1...v3.1.1) - 2026-12-08
 
 ### 新增

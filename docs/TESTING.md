@@ -8,6 +8,8 @@
 sudo /mnt/sysmod/glue/scripts/sirius-test          # 快速模式（默认，约 30s）
 sudo /mnt/sysmod/glue/scripts/sirius-test --full   # 额外跑依赖外部条件的检查
 sudo /mnt/sysmod/glue/scripts/sirius-test --no-wait # 不等开机就绪（已有代码会用这个）
+sudo /mnt/sysmod/glue/scripts/sirius-test --vaapi   # 仅视频检查，跳过开机等待
+sudo /mnt/sysmod/glue/scripts/sirius-test --vaapi --full  # 加测实际硬编硬解
 ```
 
 脚本开头会做一次 **preflight**：如果刚开机、systemd/glue 服务还没起来，会先等
@@ -26,19 +28,29 @@ QRTR modem 和 uim-watch 就绪（最多 120s）。已就绪时零等待，避�
 - **运行时配置**：`sirius-glue-setup` 执行结果、udev/modules-load/tmpfiles/network 软链、工厂 WiFi MAC drop-in（没有工厂数据或存在用户主 `.link` 时 SKIP）、`/dev/qrtr0`、ALSA UCM
 - **模块/固件**：WiFi/BT/rmtfs 模块，ath10k/qca/touch/tas2557/regdb 固件，ADSP 目录
 - **传感器（SSC）**：`sirius-sensors`、runtime 树、加速度计（三轴合加速度≈9.8，不受摆放方向影响）、磁力计、指南针
-- **音频/显示/输入/相机**：server 版 logind 的实际电源键短按策略为 ignore（交给 Orbital）、声卡、PipeWire sink、DSI connected、触摸/按键软链、video 节点
+- **音频/显示/输入/相机**：server 版 logind 的实际电源键短按策略为 ignore（交给 Orbital）、声卡、PipeWire sink、DSI connected、触摸/按键软链、相机 VFE 节点
+- **Venus / VA-API** 检查 DRM 渲染节点、独立的 Venus 编解码节点、glue 驱动及别名、tmpfiles 规则和两个 DRI 入口。使用普通用户检查设备读写权限、加载驱动及其依赖。有 `vainfo` 时还会清除驱动路径覆盖，验证 libva 自动选中 Venus，并检查 H.264、HEVC Main/Main10、VP8、VP9 的预期编解码能力。
 - **无线/蓝牙/Modem**：phy0/wlan0、WiFi 扫描（扫到 AP 为 PASS；扫描成功但 0 个 AP 为 SKIP；`iw scan` 本身失败为 FAIL）、hci0+蓝牙地址、QRTR modem 服务、SIM（没插卡则 SKIP）
 - **电源/温度/zram**：电池电量、充电器节点、Type-C PD 控制器、thermal zone、zram swap
 - **其他**：系统时间（RTC 未同步则 SKIP）、USB RNDIS（非 gadget 模式 SKIP）
 
 光感和距感尚未注册到 SSC，自检会显示 SKIP。`adsprpcd-audiopd` 应保持 active。
 
-## --full 额外内容（都需要外部条件）
+## --full 额外内容
+
+- **VA-API** 用 FFmpeg 生成 640×480 测试画面，分别用 H.264 和 HEVC 硬编 8 帧，再硬解并检查读回的 NV12 数据量。编解码顺序执行，试片只保存在内存。并发转码、Busy 和逐帧画面对比另见 [专项测试](VENUS-NOTES.md#4-va-api)。
 
 - PD 快充：只在**实际协商到 >5.5V** 时 PASS，否则 SKIP（`usb_type` 只是能力表，
   不代表插着 PD 充电器）
 - 光感/距感的实际返回（预期 UNKNOWN）
 - 音频播放/PD 功率/摄像头出图等交互类测试只 SKIP，不自动执行
+
+### 视频检查的跳过条件
+
+缺少 `vainfo` 或 `ffmpeg` 时仅跳过依赖该工具的检查。可用
+`sudo apt install --no-install-recommends vainfo ffmpeg` 补齐。硬件忙时相应编解码项为 SKIP。
+系统 DRI 入口由其他驱动占用时保留该覆盖并提示 SKIP。入口缺失、断链、驱动无法加载、
+能力缺失或实际编解码失败会计入 FAIL。
 
 ## 部署
 

@@ -9,6 +9,7 @@
 # Usage:  sudo /mnt/sysmod/glue/scripts/sirius-test            # fast (default)
 #         sudo /mnt/sysmod/glue/scripts/sirius-test --full     # + conditional checks
 #         sudo /mnt/sysmod/glue/scripts/sirius-test --no-wait  # do not wait for boot readiness
+#         sudo /mnt/sysmod/glue/scripts/sirius-test --vaapi    # video only, add --full for FFmpeg
 #
 # Exit code: 0 all checks passed (skips are fine), 1 if any FAIL.
 set -u
@@ -17,12 +18,14 @@ SELF=$(readlink -f "$0")
 TARGET_USER=${SUDO_USER:-}
 FULL=0
 WAIT=1
+VA_ONLY=0
 for arg in "$@"; do
     case "$arg" in
         --full) FULL=1 ;;
         --fast) FULL=0 ;;
         --no-wait) WAIT=0 ;;
-        -h|--help) sed -n '2,15p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --vaapi) VA_ONLY=1; WAIT=0 ;;
+        -h|--help) sed -n '2,/^# Exit code:/s/^# \{0,1\}//p' "$SELF"; exit 0 ;;
         *) echo "unknown option: $arg (use --help)" >&2; exit 2 ;;
     esac
 done
@@ -114,6 +117,161 @@ check() {
 }
 
 GLUE=/mnt/sysmod/glue
+if [[ -z "$TARGET_USER" || "$TARGET_USER" == root ]]; then
+    TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 65534 {print $1; exit}' /etc/passwd 2>/dev/null)
+fi
+
+finish() {
+    local elapsed=$(( $(date +%s) - START ))
+    printf '\n== 结果  (%.1fs) ==\n' "$elapsed"
+    printf '  %sPASS %d%s   %sFAIL %d%s   %sSKIP %d%s\n' \
+           "$C_PASS" "$PASS" "$C_OFF" "$C_FAIL" "$FAIL" "$C_OFF" "$C_SKIP" "$SKIP" "$C_OFF"
+    if [ "$FAIL" -gt 0 ]; then
+        echo "  结果：有不通过的检查"
+        exit 1
+    fi
+    if (( SKIP )); then
+        echo "  结果：已执行的检查通过，部分项目跳过"
+    else
+        echo "  结果：全部通过"
+    fi
+    exit 0
+}
+
+# VFE and Venus share /dev/video*. Their numbers can change across boots.
+video_node() {
+    local path node
+    for path in /sys/class/video4linux/video*/name; do
+        [[ -r "$path" && $(<"$path") == $1 ]] || continue
+        path=${path%/name}
+        node=/dev/${path##*/}
+        if [[ -c "$node" ]]; then
+            echo "$node"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# The two sessions run sequentially. Keep the clip in memory, require VA
+# frames on decode, and count the bytes actually downloaded from the VPU.
+vaapi_roundtrip() {
+    local render=$1 codec=$2
+    shift 2
+    "$@" timeout -k 3 25 python3 -IB - "$render" "$codec" <<'PY'
+import subprocess
+import sys
+
+device, codec = sys.argv[1:]
+
+def ffmpeg(*args, data=None):
+    return subprocess.run(
+        ["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-filter_threads", "1", *args],
+        input=data, stdout=subprocess.PIPE, check=True,
+    ).stdout
+
+try:
+    stream = ffmpeg("-vaapi_device", device, "-f", "lavfi", "-i", "testsrc2=size=640x480:rate=30",
+                    "-frames:v", "8", "-vf", "format=nv12,hwupload", "-c:v", codec + "_vaapi",
+                    "-async_depth", "1", "-bf", "0", "-b:v", "2M", "-f", codec, "pipe:1")
+    pixels = ffmpeg("-hwaccel", "vaapi", "-hwaccel_device", device, "-hwaccel_output_format", "vaapi",
+                    "-f", codec, "-i", "pipe:0", "-vf", "hwdownload,format=nv12",
+                    "-f", "rawvideo", "pipe:1", data=stream)
+except subprocess.CalledProcessError as exc:
+    sys.exit(exc.returncode)
+if len(pixels) != 8 * 640 * 480 * 3 // 2:
+    sys.exit(f"NV12 输出长度异常 ({len(pixels)} bytes)")
+PY
+}
+
+test_vaapi() {
+    local driver=$GLUE/vaapi/venus_drv_video.so dri=/usr/lib/aarch64-linux-gnu/dri
+    local render=/dev/dri/renderD128 rule=/run/tmpfiles.d/sirius-vaapi.conf
+    local role node name link info profile entry codec out before=$FAIL
+    local -a devices=("$render")
+    section "视频编解码 / Venus VA-API"
+    check "DRM renderD128" test -c "$render"
+    for role in decoder encoder; do
+        if node=$(video_node "qcom-venus-$role"); then
+            pass "Venus $role ($node)"
+            devices+=("$node")
+        else
+            fail "未找到 qcom-venus-$role 设备"
+        fi
+    done
+    check "VA-API 驱动" test -s "$driver"
+    check "glue 内 MSM 驱动别名" test "$GLUE/vaapi/msm_drv_video.so" -ef "$driver"
+    check "sirius-vaapi.conf 已链接到 glue" test "$rule" -ef "$GLUE/tmpfiles.d/sirius-vaapi.conf"
+    for name in msm venus; do
+        link=$dri/${name}_drv_video.so
+        if [[ -L "$link" && "$link" -ef "$driver" ]]; then
+            pass "$name 驱动链接指向 glue"
+        elif [[ -f "$link" && -s "$link" ]]; then
+            skip "$name 驱动链接" "已有其他驱动覆盖 $link"
+        else
+            fail "$name 驱动链接缺失或失效" "$link"
+        fi
+    done
+    [[ "$before" = "$FAIL" ]] || return 0
+    if [[ -z "$TARGET_USER" ]] || ! command -v runuser >/dev/null; then
+        skip "VA-API 普通用户测试" "没有可用的普通用户或 runuser"
+        return
+    fi
+    # Exercise libva's normal lookup without developer overrides.
+    local -a as_user=(runuser -u "$TARGET_USER" -- env -u LIBVA_DRIVER_NAME -u LIBVA_DRIVERS_PATH
+                      -u VENUS_VAAPI_EXPERIMENTAL_HEVC_DECODE -u VENUS_VAAPI_FORCE_COPY LC_ALL=C)
+    check "$TARGET_USER 可读写 DRM 和 Venus 节点" "${as_user[@]}" sh -c \
+        'for dev do test -r "$dev" && test -w "$dev" || exit 1; done' sh "${devices[@]}"
+    check "$TARGET_USER 可加载 Venus 驱动及依赖" "${as_user[@]}" python3 -IB -c \
+        'import ctypes, sys; ctypes.CDLL(sys.argv[1])' "$driver"
+    [[ "$before" = "$FAIL" ]] || return 0
+    if [[ ! "$dri/msm_drv_video.so" -ef "$driver" ]]; then
+        skip "Venus 自动加载和编解码" "系统默认 MSM 驱动已被覆盖"
+        return
+    fi
+    if ! command -v vainfo >/dev/null; then
+        skip "VA-API 自动加载和能力" "未安装 vainfo"
+    elif info=$("${as_user[@]}" timeout -k 2 8 vainfo --display drm --device "$render" 2>&1) &&
+         [[ "$info" == *"Qualcomm Venus"* ]]; then
+        pass "libva 自动加载 Qualcomm Venus"
+        for entry in VLD EncSlice; do
+            local -a profiles=(H264High HEVCMain VP8Version0_3)
+            local operation=硬编
+            if [[ "$entry" = VLD ]]; then
+                operation=硬解
+                profiles+=(HEVCMain10 VP9Profile0)
+            fi
+            for profile in "${profiles[@]}"; do
+                check "VA-API $profile $operation" grep -Eq \
+                    "VAProfile$profile[[:space:]]*:[[:space:]]*VAEntrypoint$entry([[:space:]]|$)" <<<"$info"
+            done
+        done
+    else
+        fail "libva 自动加载 Qualcomm Venus" "${info:-超时或没有输出}"
+        return
+    fi
+
+    [[ "$FULL" = 1 ]] || return 0
+    if ! command -v ffmpeg >/dev/null; then
+        skip "VA-API 硬编硬解" "未安装 ffmpeg"
+        return
+    fi
+    for codec in h264 hevc; do
+        if out=$(vaapi_roundtrip "$render" "$codec" "${as_user[@]}" 2>&1); then
+            pass "VA-API $codec 硬编硬解 (640x480，8 帧)"
+        elif [[ "$out" == *"34 (HW busy now)"* ]]; then
+            skip "VA-API $codec 硬编硬解" "硬件忙"
+        else
+            fail "VA-API $codec 硬编硬解" "${out:-超时或没有输出}"
+        fi
+    done
+}
+
+if (( VA_ONLY )); then
+    test_vaapi
+    finish
+fi
+
 SSCLI=$GLUE/bin/ssccli
 KVER=$(uname -r)
 # initrd puts the store device in the kernel cmdline; fall back to the stock
@@ -316,10 +474,6 @@ elif systemctl is-enabled --quiet orbital.service 2>/dev/null; then
     fi
 fi
 check "声卡 card0 存在" test -e /proc/asound/card0
-# find a desktop user (SUDO_USER, else the first uid>=1000 with a runtime dir)
-if [ -z "$TARGET_USER" ]; then
-    TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 65534 {print $1; exit}' /etc/passwd 2>/dev/null)
-fi
 if [ -n "$TARGET_USER" ] && command -v runuser >/dev/null 2>&1; then
     uid=$(id -u "$TARGET_USER" 2>/dev/null || true)
     rt=${XDG_RUNTIME_DIR:-/run/user/$uid}
@@ -351,7 +505,9 @@ connected=$(for s in /sys/class/drm/card0-*/status; do [ "$(cat "$s" 2>/dev/null
 [ -n "$connected" ] && pass "显示屏已连接 ($(basename "$(dirname "$connected")"))" || fail "没有 connected 的 DRM 接口"
 check "触摸设备" test -e /dev/input/sirius-touch
 check "4 个输入软链" sh -c '[ "$(ls /dev/input/sirius-* 2>/dev/null | wc -l)" = 4 ]'
-check "相机 video 节点" sh -c 'ls /dev/video* >/dev/null 2>&1'
+check "相机 VFE 节点" video_node 'msm_vfe*'
+
+test_vaapi
 
 section "无线 / 蓝牙 / 调制解调器"
 check "WLAN phy0" test -d /sys/class/ieee80211/phy0
@@ -476,13 +632,4 @@ if [ "$FULL" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------------------
-elapsed=$(( $(date +%s) - START ))
-printf '\n== 结果  (%.1fs) ==\n' "$elapsed"
-printf '  %sPASS %d%s   %sFAIL %d%s   %sSKIP %d%s\n' \
-       "$C_PASS" "$PASS" "$C_OFF" "$C_FAIL" "$FAIL" "$C_OFF" "$C_SKIP" "$SKIP" "$C_OFF"
-if [ "$FAIL" -gt 0 ]; then
-    echo "  结果：有不通过的检查"
-    exit 1
-fi
-echo "  结果：全部通过"
-exit 0
+finish

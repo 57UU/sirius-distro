@@ -10,6 +10,7 @@
 #   ./build.sh boot          U-Boot    -> build/boot.img（中间件 workspace/build/uboot/）
 #   ./build.sh kernel        模块+固件+glue -> build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz
 #                            需先 ./build.sh initrd。打包需要 GNU tar、xz 和 root/NOPASSWD sudo。
+#   ./build.sh vaapi         可选重编 arm64 Venus 用户态驱动 -> build/vaapi/（kernel 默认打包 glue/vaapi/）
 #   ./build.sh rootfs-gnome  构建+打包 GNOME rootfs（需 sudo + SIRIUS_BASE）
 #   ./build.sh rootfs-server 构建+打包 server rootfs（需 sudo + SIRIUS_BASE）
 #   ./build.sh all           依次 initrd -> boot -> kernel -> rootfs-gnome -> rootfs-server
@@ -27,6 +28,7 @@
 #   TAG          rootfs 镜像版本后缀（默认 date +%Y%m%d-%H%M）
 #   SIRIUS_BASE  原始 trixie arm64 树（默认 $SCRATCH/base；rootfs 目标必需）
 #   CROSS_COMPILE 交叉前缀（默认按主机架构：aarch64 空 / 其他 aarch64-linux-gnu-）
+#   VAAPI_CROSS_FILE  可选的 Meson 交叉编译配置，默认按 Debian arm64 multiarch 生成
 #   KERNEL_SRC / IMG_SIZE / IMG_LABEL / ARCH / JOBS 等透传给子脚本
 set -euo pipefail
 usage() { sed -n '2,/^set -/{ /^set -/d; s/^# \{0,1\}//; p; }' "$0"; }
@@ -45,7 +47,7 @@ for arg in "$@"; do
   esac
 done
 case "$TARGET" in
-  initrd|boot|kernel|rootfs-gnome|rootfs-server|all|clean) ;;
+  initrd|boot|kernel|vaapi|rootfs-gnome|rootfs-server|all|clean) ;;
   '') usage; exit 1 ;;
   *) echo "未知构建目标：$TARGET" >&2; exit 2 ;;
 esac
@@ -130,6 +132,27 @@ cmd_kernel() {
   python3 "$DISTRO/kernel/build-kernel-img.py"
 }
 
+cmd_vaapi() {
+  local src=$DISTRO/src/venus-vaapi-driver work=$SCRATCH/vaapi dest=$OUT_DIR/vaapi
+  local cross=${VAAPI_CROSS_FILE:-}
+  local -a options=()
+  test -f "$src/meson.build" || {
+    echo "先运行 git submodule update --init src/venus-vaapi-driver" >&2; exit 1; }
+  if [[ -z "$cross" && "$HOST_ARCH" != aarch64 && "$HOST_ARCH" != arm64 ]]; then
+    command -v dpkg-architecture >/dev/null || {
+      echo "请安装 dpkg-dev，或用 VAAPI_CROSS_FILE 指定 arm64 Meson 交叉编译配置" >&2; exit 1; }
+    cross=$SCRATCH/vaapi-arm64.ini
+    meson env2mfile --cross --debarch arm64 -o "$cross"
+  fi
+  if [[ -n "$cross" ]]; then options+=(--cross-file "$cross"); fi
+  meson setup --reconfigure --buildtype=release -Dsirius=true "${options[@]}" "$work" "$src"
+  meson compile -C "$work"
+  install -Dm755 "$work/venus_drv_video.so" "$dest/venus_drv_video.so"
+  install -m644 "$src/LICENSE" "$dest/LICENSE"
+  ln -sfn venus_drv_video.so "$dest/msm_drv_video.so"
+  fix_owner "$dest" "$dest/venus_drv_video.so" "$dest/LICENSE"
+}
+
 cmd_rootfs() {                                    # $1 = gnome | server
   local flavor=$1 tree=debian-trixie-$1
   local SIRIUS_WORK=${SIRIUS_WORK:-$SCRATCH/rootfs} pack_tmp mounts
@@ -204,6 +227,7 @@ case "$TARGET" in
   initrd)        cmd_initrd ;;
   boot)          cmd_boot ;;
   kernel)        cmd_kernel ;;
+  vaapi)         cmd_vaapi ;;
   rootfs-gnome)  cmd_rootfs gnome ;;
   rootfs-server) cmd_rootfs server ;;
   all)           cmd_initrd; cmd_boot; cmd_kernel; cmd_rootfs gnome; cmd_rootfs server ;;
