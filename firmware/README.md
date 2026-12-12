@@ -6,7 +6,7 @@
 
 | 来源 | 挂载位置 | 取用内容 |
 |---|---|---|
-| vendor，默认 mmcblk0p80 | `/mnt/sirius-vendor` | 40 个链接。ICP、Adreno GMU 和 ZAP、IPA、TAS2557 功放、ACDB 和 21 个 RFSA 文件 |
+| vendor，默认 mmcblk0p80 | `/mnt/sirius-vendor` | 41 个链接。前摄微码、ICP、Adreno GMU 和 ZAP、IPA、TAS2557 功放、ACDB 和 21 个 RFSA 文件 |
 | modem，默认 mmcblk0p76 | `/mnt/sirius-modem/image` | 88 个链接。基带、ADSP、CDSP、Venus、WLAN、Wi-Fi 板级配置、进程域描述及配套文件 |
 | dsp，默认 mmcblk0p65 | `/mnt/sirius-dsp/adsp` | 36 个 ADSP 库和程序 |
 | persist，默认 mmcblk0p68 | 只读临时挂载 | `sirius-glue-setup` 将本机的 `audio/tas2557_cal.bin` 暂存到 `/run/sirius-glue/`，只允许 root 读取。未校准的设备使用驱动默认参数 |
@@ -17,6 +17,7 @@
 
 - `qcom/sdm710/pyxis/a615_zap.mbn` 指向 vendor 的完整 `firmware/a615_zap.elf`。IPA 使用 `firmware/ipa_fws.mdt` 和配套的 `.b00` 至 `.b04`。
 - `qcom/a630_gmu.bin`、`qcom/sdm710/sirius/CAMERA_ICP.elf` 和 `tas2557_uCDSP.bin` 分别对应 vendor 的 `firmware/a630_gmu.bin`、`firmware/CAMERA_ICP.elf` 和 `firmware/tas2557_uCDSP_aac.bin`。
+- `qcom/sdm710/sirius/s5k2t7sp.bin` 指向 vendor 的 `lib/camera/com.qti.sensormodule.s5k2t7sp.bin`。前摄每次开流时从中读取传感器 RAM 补丁，镜像不携带厂商容器或微码副本。
 - `qcom/sdm710/sirius/Forte_*.acdb` 与 `qcom/sdm710/pyxis/Global_cal.acdb` 来自 `etc/acdbdata/Forte/`。保留两个全局校准入口。ADSP 的 AVS 配置来自 `etc/acdbdata/adsp_avs_config.acdb`，RFSA 文件来自 `lib/rfsa/adsp/`。
 - `ath10k/WCN3990/hw1.0/` 和 `qcom/sdm710/pyxis/` 的 `wlanmdsp.mbn` 共用原厂 modem 文件。进程域文件 `wlan_pd.jsn`、`modem_root_pd.jsn` 和 `cdsp_root_pd.jsn` 分别映射到 `modemuw.jsn`、`modemr.jsn` 和 `cdspr.jsn`。
 

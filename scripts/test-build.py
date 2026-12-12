@@ -218,6 +218,18 @@ class KernelIspTests(unittest.TestCase):
             self.assertEqual(subprocess.check_output(
                 ['modinfo', '-F', key, module], text=True).strip(), value)
 
+    @unittest.skipUnless(shutil.which('modinfo'), 'requires kmod')
+    def test_samsung_camera_module(self):
+        if not (self.kernel / 'modules.order').is_file():
+            self.skipTest('requires the built Sirius kernel modules')
+        module = self.kernel / 'drivers/media/i2c/s5k-sirius.ko'
+        aliases = subprocess.check_output(['modinfo', '-F', 'alias', module], text=True)
+        for model in ('s5k2t7sp', 's5k5e8yx'):
+            self.assertIn(f'Csamsung,{model}', aliases)
+        self.assertEqual(subprocess.check_output(
+            ['modinfo', '-F', 'firmware', module], text=True).strip(),
+            'qcom/sdm710/sirius/s5k2t7sp.bin')
+
     def test_factory_firmware_links(self):
         firmware = self.work / 'firmware'
         kernel_build.stage_firmware(firmware)
@@ -231,6 +243,7 @@ class KernelIspTests(unittest.TestCase):
         self.assertLess(init.index('mount -t ext4 -o ro,noload'), init.index('mount -o bind "$_root/mnt/sysmod/lib/firmware"'))
         expected = {
             kernel_build.ICP_FIRMWARE: vendor / 'firmware/CAMERA_ICP.elf',
+            'qcom/sdm710/sirius/s5k2t7sp.bin': vendor / 'lib/camera/com.qti.sensormodule.s5k2t7sp.bin',
             f'{pyxis}/ipa_fws.mbn': vendor / 'firmware/ipa_fws.mdt',
             f'{pyxis}/a615_zap.mbn': vendor / 'firmware/a615_zap.elf',
             'qcom/a630_gmu.bin': vendor / 'firmware/a630_gmu.bin',
@@ -280,6 +293,21 @@ class KernelIspTests(unittest.TestCase):
         name = subprocess.check_output(
             ['fdtget', output, '/soc@0/' + icp, 'firmware-name'], text=True).strip()
         self.assertEqual(name, kernel_build.ICP_FIRMWARE)
+
+        for bus, addr, phy, lanes, reset in (
+            (0, '10', 0, 4, 30), (1, '18', 1, 2, 23), (1, '2d', 2, 4, 9),
+        ):
+            with self.subTest(sensor=addr):
+                node = f'cci@ac4a000/i2c-bus@{bus}/camera@{addr}'
+                tx = node + '/port/endpoint'
+                rx = f'isp@acb3000/ports/port@{phy}/endpoint'
+                self.assertEqual(cells(output, node, 'reset-gpios')[1:], [f'{reset:x}', '1'])
+                self.assertEqual(cells(output, node, 'clocks')[0], camcc)
+                self.assertEqual(cells(output, node, 'assigned-clock-rates'), [f'{24000000:x}'])
+                self.assertEqual(len(cells(output, tx, 'data-lanes')), lanes)
+                self.assertEqual(cells(output, rx, 'data-lanes'), list(map(str, range(lanes))))
+                for a, b in ((tx, rx), (rx, tx)):
+                    self.assertEqual(cells(output, a, 'remote-endpoint'), cells(output, b, 'phandle'))
 
 
 class KernelArchiveTests(unittest.TestCase):

@@ -47,6 +47,7 @@ FIRMWARE_FILES = {
 # original names and expose only the requested files in /lib/firmware.
 VENDOR_FILES = {
     ICP_FIRMWARE: "firmware/CAMERA_ICP.elf",
+    f"{SIRIUS}/s5k2t7sp.bin": "lib/camera/com.qti.sensormodule.s5k2t7sp.bin",
     f"{PYXIS}/a615_zap.mbn": "firmware/a615_zap.elf",
     "qcom/a630_gmu.bin": "firmware/a630_gmu.bin",
     f"{PYXIS}/ipa_fws.mbn": "firmware/ipa_fws.mdt",

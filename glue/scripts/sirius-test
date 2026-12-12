@@ -139,10 +139,10 @@ finish() {
     exit 0
 }
 
-# VFE and Venus share /dev/video*. Their numbers can change across boots.
+# VFE, Venus and sensor subdevice numbers can change across boots.
 video_node() {
     local path node
-    for path in /sys/class/video4linux/video*/name; do
+    for path in /sys/class/video4linux/{video,v4l-subdev}*/name; do
         [[ -r "$path" && $(<"$path") == $1 ]] || continue
         path=${path%/name}
         node=/dev/${path##*/}
@@ -377,6 +377,7 @@ check "原厂 vendor 分区只读挂载" sh -c 'findmnt -nr -o OPTIONS -M /mnt/s
 check "原厂 vendor 固件链接可解析" sh -c '
     test -L /lib/firmware/qcom/sdm710/pyxis/ipa_fws.mbn &&
     test -L /lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf &&
+    test -L /lib/firmware/qcom/sdm710/sirius/s5k2t7sp.bin &&
     missing=$(find /lib/firmware/ -type l -lname "/mnt/sirius-vendor/*" ! -exec test -s {} \; -print -quit) &&
     test -z "$missing"'
 for f in ath10k/WCN3990/hw1.0/firmware-5.bin \
@@ -520,6 +521,9 @@ connected=$(for s in /sys/class/drm/card0-*/status; do [ "$(cat "$s" 2>/dev/null
 check "触摸设备" test -e /dev/input/sirius-touch
 check "4 个输入软链" sh -c '[ "$(ls /dev/input/sirius-* 2>/dev/null | wc -l)" = 4 ]'
 check "相机 CAMSS 采集节点" video_node msm_vfe0_video0
+check "后置主摄 IMX363" video_node 'imx363 *-0010'
+check "后置副摄 S5K5E8YX" video_node 's5k5e8yx *-0018'
+check "前摄 S5K2T7SP" video_node 's5k2t7sp *-002d'
 
 # Both commands finish with the four-frame synthetic DMA-BUF test. Check
 # the driver's completion report as well as the userspace pixel checks.
@@ -527,7 +531,7 @@ check_camera_isp() {
     local mode=dma label="离线 ISP / DMA-BUF 零拷贝 4 帧" output report rc
     if [ "$FULL" = 1 ]; then
         mode=verify
-        label="离线 ISP 三种分辨率 / 批处理 / DMA-BUF 零拷贝 4 帧"
+        label="离线 ISP 六种分辨率 / 批处理 / DMA-BUF 零拷贝 4 帧"
     fi
     if output=$(timeout -k 3s 30s "$GLUE/scripts/sirius-isp" "$mode" 2>&1); then
         report=${output##*$'\n'}

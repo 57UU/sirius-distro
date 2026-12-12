@@ -28,7 +28,7 @@ QRTR modem 和 uim-watch 就绪（最多 120s）。已就绪时零等待，避�
 - **运行时配置**：`sirius-glue-setup` 执行结果、udev/modules-load/tmpfiles/network 软链、工厂 WiFi MAC drop-in（没有工厂数据或存在用户主 `.link` 时 SKIP）、`/dev/qrtr0`、ALSA UCM
 - **模块/固件** 覆盖 WiFi、蓝牙、rmtfs、GPU、触屏、音频与管制数据库，检查原厂 vendor 的只读挂载与固件软链接。缺少可选的 TAS2557 本机校准时记为 SKIP。
 - **传感器（SSC）**：`sirius-sensors`、runtime 树、加速度计（三轴合加速度≈9.8，不受摆放方向影响）、磁力计、指南针
-- **音频/显示/输入/相机**：server 版 logind 的实际电源键短按策略为 ignore（交给 Orbital）、声卡、PipeWire sink、DSI connected、触摸/按键软链、CAMSS 的 `msm_vfe0_video0` 采集节点
+- **音频/显示/输入/相机**：server 版 logind 的实际电源键短按策略为 ignore（交给 Orbital）、声卡、PipeWire sink、DSI connected、触摸/按键软链、CAMSS 的 `msm_vfe0_video0` 采集节点，以及 IMX363、S5K5E8YX、S5K2T7SP 三颗传感器的 V4L2 子设备
 - **离线 ISP** 通过 `sirius-isp dma` 处理 4 张 640×480 合成图，逐样本检查 P010、帧顺序和 Unix socket 跨进程传递的 DMA-BUF。还会核对驱动的完成状态、硬件帧数和会话关闭情况。相机或 ISP 正被使用时记为 SKIP。缺少驱动或原厂固件、处理失败、回执异常或超时记为 FAIL。
 - **Venus / VA-API** 检查 DRM 渲染节点、独立的 Venus 编解码节点、glue 驱动及别名、tmpfiles 规则和两个 DRI 入口。使用普通用户检查设备读写权限、加载驱动及其依赖。有 `vainfo` 时还会清除驱动路径覆盖，验证 libva 自动选中 Venus，并检查 H.264、HEVC Main/Main10、VP8、VP9 的预期编解码能力。
 - **无线/蓝牙/Modem**：phy0/wlan0、WiFi 扫描（扫到 AP 为 PASS；扫描成功但 0 个 AP 为 SKIP；`iw scan` 本身失败为 FAIL）、hci0+蓝牙地址、QRTR modem 服务、SIM（没插卡则 SKIP）
@@ -40,11 +40,11 @@ QRTR modem 和 uim-watch 就绪（最多 120s）。已就绪时零等待，避�
 ## --full 额外内容
 
 - **VA-API** 用 FFmpeg 生成 640×480 测试画面，分别用 H.264 和 HEVC 硬编 8 帧，再硬解并检查读回的 NV12 数据量。编解码顺序执行，试片只保存在内存。并发转码、Busy 和逐帧画面对比另见 [专项测试](VENUS-NOTES.md#4-va-api)。
-- 离线 ISP 改跑 `sirius-isp verify`，包含快速模式的零拷贝检查，另测 640×480、2016×1512、4032×3024 的灰阶与彩条，以及 8 帧批处理。
+- 离线 ISP 改跑 `sirius-isp verify`，包含快速模式的零拷贝检查，另测 640×480 和[三颗相机的五档原生尺寸](CAMERA.md#1-当前状态)的灰阶、彩条及 640×480 的 8 帧批处理。
 - PD 快充：只在**实际协商到 >5.5V** 时 PASS，否则 SKIP（`usb_type` 只是能力表，
   不代表插着 PD 充电器）
 - 光感/距感的实际返回（预期 UNKNOWN）
-- 音频播放、PD 功率和摄像头实拍等交互类测试只 SKIP。两种模式都不会开启摄像头。实拍验证见[离线硬件 ISP](CAMERA.md#7-离线硬件-isp)。
+- 音频播放、PD 功率和摄像头实拍等交互类测试只 SKIP。两种模式都不会开启摄像头。实拍验证见[各摄像头采集测试](CAMERA.md#6-回归验证)和[离线硬件 ISP](CAMERA.md#7-离线硬件-isp)。
 
 ### 视频检查的跳过条件
 

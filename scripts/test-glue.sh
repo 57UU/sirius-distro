@@ -55,6 +55,9 @@ SIRIUS_GLUE_ROOT=$FIX SIRIUS_GLUE_RUN_ROOT=$RUN \
 check "generator exit 0 on valid manifest" test -d "$OUT"
 check "generator writes no runtime config" test -z "$(find "$RUN" -mindepth 1 -print -quit)"
 setup_runtime
+check "libcamera can use the system DMA heap" grep -Fq \
+    'SUBSYSTEM=="dma_heap", KERNEL=="system", GROUP="video", MODE="0660"' \
+    "$RUN/udev/rules.d/70-sirius-camera.rules"
 CAL=$RUN/sirius-glue/tas2557_cal.bin
 check "speaker calibration from persist" grep -qx 'this handset' "$CAL"
 check "speaker calibration is private" test "$(stat -c %a "$CAL")" = 600

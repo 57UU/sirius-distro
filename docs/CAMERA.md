@@ -1,17 +1,18 @@
-# 摄像头（Sony IMX363 / Qualcomm CAMSS）
+# 小米 8 SE 摄像头（Qualcomm CAMSS）
 
-后置主摄 Sony IMX363 的 mainline 适配记录（前摄 S5K3T1、副摄 S5K3E8/S5K5E8 暂无 mainline 驱动）。
+三颗摄像头均可通过 V4L2 采集 RAW10。需要在手机上快速试用时，见[采集命令](#6-回归验证)和[离线硬件 ISP](#7-离线硬件-isp)。实拍命令逐个开启摄像头，不保存画面。
 
 ## 1. 当前状态
 
-| 项目 | 状态 | 说明 |
-|---|---|---|
-| 裸流采集（V4L2/CAMSS） | 已验证 | 后置 IMX363，4032×3024 RAW10 约 30.33 fps，支持息屏启动和采集中途息屏 |
-| [离线硬件 ISP](#7-离线硬件-isp) | 实验性 | ICP/BPS 处理 RAW10，输出 P010，支持跨进程 DMA-BUF |
-| libcamera / PipeWire 预览 | 部分可用 | 早期亮屏测试中 640×480、720p、1080p 均约 30 fps。本次回归只测 V4L2 裸流 |
-| 方向 | 待确认 | DT 设为 `rotation = <270>`，需要在预览应用中确认 |
-| 3A / 闪烁 | 未标定 | 未接入镜头马达和模组标定，室内灯光下可能闪烁 |
-| GNOME Snapshot | 不稳定 | 历史测试有 GTK4 `gdk_subsurface_attach` 断言退出 |
+| 摄像头 | 原生输出 | RAW10 排列 | 实测帧率 | 采集测试参数 |
+|---|---|---|---:|---|
+| 后置主摄 Sony IMX363 | 4032×3024 | BGGR | 30.33 fps | `raw-main` |
+| 后置主摄 2×2 合并 | 2016×1512 | BGGR | 30.33 fps | `raw-main-binned` |
+| 后置副摄 Samsung S5K5E8YX | 2592×1944 | GRBG | 29.89 fps | `raw-aux` |
+| 前摄 Samsung S5K2T7SP | 5184×3880 | GRBG | 30.01 fps | `raw-front` |
+| 前摄 2×2 合并 | 2592×1940 | GRBG | 30.02 fps | `raw-front-binned` |
+
+服务器版实机已验证五档息屏采集和 RAW10 转 P010。主摄排列以默认双翻转为准。两颗三星传感器的排列用内置彩条确认，帧长加倍后分别实测 14.94 fps（副摄）、15.00 和 15.01 fps（前摄）。三路在 Debian libcamera 0.4 的软件 ISP 上均可输出 1280×720 ABGR8888。测试未覆盖多摄同步、双摄测深、预览方向和原厂画质调校。
 
 ## 2. 息屏后停流的原因与修复
 
@@ -34,15 +35,20 @@
 
 ### 设备树（`sdm710-xiaomi-sirius.dts`）
 
-- **传感器**：`cci_i2c0` 下 `camera@10`（`sony,imx363`），4 lane，MCLK0（GPIO 13），`CAM_RESET0`（GPIO 30，低有效）。
-- **供电**：`vana`（GPIO 8 → PM660L BOB 2.8V）、`vdig`（GPIO 29 → PM660 S6 ~1.224V）、`vif`（PM660 LDO14 1.8V）。
-- **CAMSS / CSI**：`vdda-phy = L1A`、`vdda-pll = S6A`；CSI0 / CSID0 / VFE0 RDI0，4 lane，驱动声明的 link-freq 为 636 MHz。
-- **方向**：`rotation = <270>;`、`orientation = <1>;`。当前驱动默认打开水平和垂直翻转，对应 SBGGR10 packed（`pBAA`）。关闭两项翻转时为 SRGGB10 packed（`pRAA`）。
+| 模组 | CCI 总线与 7 位地址 | 24 MHz 时钟 | 低有效复位 | CSIPHY | 通道数 | 链路频率 | 方向 / 旋转 |
+|---|---|---|---|---|---:|---|---|
+| IMX363 | CCI0 / `0x10` | MCLK0 / GPIO13 | GPIO30 | 0 | 4 | 636 MHz | 后 / 270° |
+| S5K5E8YX | CCI1 / `0x18` | MCLK3 / GPIO16 | GPIO23 | 1 | 2 | 418 MHz | 后 / 270° |
+| S5K2T7SP | CCI1 / `0x2d` | MCLK2 / GPIO15 | GPIO9 | 2 | 4 | 全幅 840 MHz，合并 279 MHz | 前 / 90° |
+
+三路共用 PM660 L14 的 1.8 V I/O 电源。后置主副摄共用 GPIO8 控制的 2.8 V 模拟电源与 GPIO29 控制的 1.35 V 数字电源。前摄由 PM660L GPIO3、GPIO4 分别控制 2.8 V、1.05 V 两路电源。副摄的厂商引脚组名为 `cam_sensor_mclk1_active`，实际配置 GPIO16，主线对应 `cam_mclk3_default`。
+
+`CONFIG_VIDEO_S5K_SIRIUS=m` 构建 [s5k-sirius.c](../kernel/linux-sirius/drivers/media/i2c/s5k-sirius.c)。驱动在探测时读取 `0x0000` 核对芯片 ID（副摄 `0x5e80`、前摄 `0x2147`），停流后关闭时钟并释放供电。CAMSS 要等三颗传感器都绑定后才能完成媒体图注册，升级时应同时使用新 DTB 和模块。
 
 ### 原厂固件（`sirius_images_V12.5.1.0.QEBCNXM` `vendor.img`）
 
 - 传感器配置全在 `vendor.img` 的 `/lib/camera/`（`system.img` 无相关配置）：`com.qti.sensormodule.imx363.bin`（131 KB，QTI `ParameterParser V1.1.0` 容器）与 `com.qti.tuned.ofilm_imx363.bin`（3.7 MB）。
-- 容器内含多档分辨率寄存器序列（4032×3024、1920×1080、1280×720 等），但寄存器数组经编码拆分存储，还原原厂寄存器表需要额外解析。
+- 副摄的初始化和开流序列来自 `com.qti.sensormodule.s5k5e8yx.bin`。前摄的两档时序和传感器补丁来自 `com.qti.sensormodule.s5k2t7sp.bin`。开流时，驱动通过 `/lib/firmware/qcom/sdm710/sirius/s5k2t7sp.bin` 软链接读取原厂容器中 380 个 16 位微码字，写入传感器易失 RAM。只支持上述 MIUI 容器布局，缺失或不兼容时前摄开流失败。
 - 参考厂商内核 `arch/arm64/boot/dts/qcom/` 下的 `sirius-sdm670-camera-sensor.dtsi` 和 `sdm670-camera.dtsi`。
 
 ## 4. 已修复问题
@@ -57,10 +63,34 @@ SDM670 的 VFE 根据像素速率和位深选择时钟。原先 CSID 在上电�
 ## 5. 其他已知限制
 
 - **硬件 ISP（VFE PIX）未打通**：`msm_csid0` pad4 → `msm_vfe0_pix` → `/dev/video3` 尚缺格式对齐（`-EPIPE`），且主线缺 3A 统计与 libcamera Qualcomm ISP pipeline handler。
-- **3A / 闪烁**：libcamera `IPASoft` 缺 `imx363` `CameraSensorHelper` 与 `imx363.yaml`，回退到 `uncalibrated.yaml`，需在用户态 libcamera 补充。
+- **3A / 闪烁**：实测 libcamera 0.4 的 `IPASoft` 缺三颗传感器的专用参数和增益换算，回退到 `uncalibrated.yaml`。自动曝光、白平衡、抗闪烁和主摄对焦仍需适配。
 - **GNOME Snapshot 退出**：卡住时日志报 `gdk_subsurface_attach: assertion 'sibling != subsurface' failed`，属 GTK4 Wayland subsurface 问题。
 
 ## 6. 回归验证
+
+### 短时采集
+
+关掉其他相机客户端后执行。每个 `raw-*` 命令只开对应的一颗相机，检查 60 帧的序号、长度、时间戳和错误标志，不映射像素缓冲区。工具按名称查找传感器，经过各自的 CSIPHY 路由到 CSID0 和 VFE0 RDI0，退出后恢复链路与格式。无需安装 `v4l-utils` 或 libcamera。
+
+```sh
+cd /mnt/sysmod/glue/scripts
+sudo ./sirius-isp raw-front
+sudo ./sirius-isp raw-front-binned
+sudo ./sirius-isp raw-aux
+sudo ./sirius-isp raw-main
+sudo ./sirius-isp raw-main-binned
+```
+
+### libcamera 彩色预览流
+
+已安装 `libcamera-tools` 和 `libcamera-ipa` 时，普通用户可先运行 `cam -l`。按路径末尾的地址区分两颗后摄，以下命令按前摄路径选取，采集 60 帧预览流并打印统计。系统通过 udev 给 `video` 组开放 `/dev/dma_heap/system`，供软件 ISP 分配输出缓冲区。
+
+```sh
+cam -l
+cam -c /base/soc@0/cci@ac4a000/i2c-bus@1/camera@2d -s role=viewfinder,width=1280,height=720 --capture=60
+```
+
+### 低层排查
 
 先用 `media-ctl -p` 确认设备名和链接。下面的命令假定 IMX363 已连接到 CSIPHY0、CSID0、VFE0 RDI0，所有 pad 和采集节点的 Bayer 顺序及尺寸已对齐。节点号可能随内核版本变化。
 
@@ -76,7 +106,7 @@ v4l2-ctl -d /dev/video0 --stream-mmap=5 --stream-count=3700 --stream-to=/dev/nul
 cat /sys/class/drm/card*-DSI-1/dpms
 sudo grep refgen /sys/kernel/debug/regulator/regulator_summary
 sudo grep -E 'qxm_camnoc_hf[01]@|qxm_mdp[01]@|qns_mem_noc_hf@' /sys/kernel/debug/interconnect/interconnect_summary
-sudo dmesg | grep -iE 'camss|imx363|vfe|csid|csiphy'
+sudo dmesg | grep -iE 'camss|imx363|s5k|vfe|csid|csiphy'
 ```
 
 息屏出流时 REFGEN 应有相机引用，两个 CAMNOC HF 节点的峰值应为 `1000000` kB/s。停止采集且显示仍关闭时，引用数和峰值请求都应归零。不能仅凭 `/dev/video*` 存在判定出图正常。
@@ -96,22 +126,26 @@ sudo ./sirius-isp verify
 sudo ./sirius-isp dma-compare
 ```
 
-关闭其他相机程序后，可用下面的命令短时开启 IMX363。测试只输出统计数据，图像在手机内存中处理完即释放。
+关闭其他相机程序后，可用下面的命令逐个开启相机并将 RAW10 交给 BPS。测试只输出统计数据，图像在手机内存中处理完即释放。
 
 ```sh
-sudo /mnt/sysmod/glue/scripts/sirius-isp dma-full     # 4032×3024 全幅 1 帧
-sudo /mnt/sysmod/glue/scripts/sirius-isp dma-binned   # 2016×1512 合并模式 4 帧
+cd /mnt/sysmod/glue/scripts
+sudo ./sirius-isp dma-full          # 主摄 4032×3024
+sudo ./sirius-isp dma-binned        # 主摄 2016×1512
+sudo ./sirius-isp dma-aux           # 副摄 2592×1944
+sudo ./sirius-isp dma-front         # 前摄 5184×3880
+sudo ./sirius-isp dma-front-binned  # 前摄 2592×1940
 ```
 
-正常应看到 `phase=complete result=0`，`opened` 和 `closed` 相同，实拍的 `dma_frames` 应分别为 1 和 4。若驱动不可用，检查 `modinfo sirius_icp`、`/sys/bus/platform/devices/ac10000.icp/report` 和 `dmesg`。若固件缺失，检查 `findmnt /mnt/sirius-vendor` 和 `/dev/disk/by-partlabel/vendor`。
+正常应看到 `phase=complete result=0`，`opened` 和 `closed` 相同，主摄合并模式应为 `dma_frames=4`，其余实拍模式应为 `dma_frames=1`。若驱动不可用，检查 `modinfo sirius_icp`、`/sys/bus/platform/devices/ac10000.icp/report` 和 `dmesg`。若固件缺失，检查 `findmnt /mnt/sirius-vendor` 和 `/dev/disk/by-partlabel/vendor`。
 
 ### 固件加载
 
-镜像只带 `/lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf` 的软链接。initrd 将 vendor 以 `ro,noload,nodev,nosuid,noexec` 挂到 `/mnt/sirius-vendor`，供 GPU、音频、IPA 与 ISP 共用，运行期间保持挂载。驱动用 Linux 固件接口读取 `firmware/CAMERA_ICP.elf`，由 A5 执行。构建和运行均无需 Android SDK 或 Bionic。开机无需启动相机或加载 A5 固件。可用 `modinfo -F intree sirius_icp` 检查树内模块标记，预期输出 `Y`。
+ISP 固件由 `/lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf` 软链接提供。initrd 将 vendor 以 `ro,noload,nodev,nosuid,noexec` 挂到 `/mnt/sirius-vendor`，供 GPU、音频、IPA 与 ISP 共用，运行期间保持挂载。驱动用 Linux 固件接口读取 `firmware/CAMERA_ICP.elf`，由 A5 执行。构建和运行均无需 Android SDK 或 Bionic。开机无需启动相机或加载 A5 固件。可用 `modinfo -F intree sirius_icp` 检查树内模块标记，预期输出 `Y`。
 
 ### 数据路径和限制
 
-- CAMSS 采集 BGGR RAW10，完成 DQBUF 后用 `VIDIOC_EXPBUF` 导出。采集进程保留这些缓冲区并停流，然后经 `AF_UNIX/SOCK_SEQPACKET` 和 `SCM_RIGHTS` 把文件描述符传给处理进程。
+- CAMSS 采集主摄 BGGR 或前摄、副摄 GRBG RAW10，完成 DQBUF 后用 `VIDIOC_EXPBUF` 导出。采集进程保留这些缓冲区并停流，然后经 `AF_UNIX/SOCK_SEQPACKET` 和 `SCM_RIGHTS` 把文件描述符传给处理进程。
 - 处理端从 `/dev/dma_heap/system` 分配输出，向 `/dev/sirius-bps` 提交同步 `SIRIUS_BPS_DMABUF`。BPS 直接从采集页读取并写入 P010 页。往返各有 24 字节消息正文及描述符，像素不经过 socket。帧处理期间调用方独占输入和输出，完成后才能重新入队或交给下游。CPU 访问共享页需配对调用 `DMA_BUF_IOCTL_SYNC`。
-- [内核 UAPI](../kernel/linux-sirius/include/uapi/linux/sirius_bps.h) 和 [Python 示例](../glue/isp/fd_bps.py)给出了参数布局。全幅 RAW 行跨度可用 5040 或 5056，合并模式可用 2528 或 2560。P010 的 Y、UV 在同一 fd 中连续排列，行跨度均为宽度乘 2，小端 16 位字的高 10 位有效。DMA-BUF 长度需按页对齐。
+- [内核 UAPI](../kernel/linux-sirius/include/uapi/linux/sirius_bps.h) 和 [Python 示例](../glue/isp/fd_bps.py)给出了参数布局。Bayer 顺序由上表中的尺寸决定。RAW10 的 DMA-BUF 行跨度为宽度乘 5/4 后向上对齐到 16 或 64 字节。实测前摄全幅为 6480 字节，前摄合并与副摄均为 3248 字节。P010 的 Y、UV 在同一 fd 中连续排列，行跨度均为宽度乘 2，小端 16 位字的高 10 位有效。DMA-BUF 长度需按页对齐。
 - 硬件完成去马赛克、单位增益白平衡、全范围 BT.601 矩阵变换和色度下采样。每批重新建立固件会话。IPE 仅验证到会话和输入输出配置，尚未接入自动曝光、自动白平衡、自动对焦或原厂画质调校。系统相机应用和 libcamera 仍走原有预览路径。

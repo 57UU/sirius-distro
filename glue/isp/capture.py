@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""IMX363 to BPS via exported DMA-BUF or the original staging path."""
+"""Sirius CAMSS RAW10 stream checks and DMA-BUF capture to BPS."""
 
 import ctypes as ct
 import errno
@@ -15,7 +15,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from bps import process, stride
-from fd_bps import cpu_access, exchange, worker
+from fd_bps import MODES, cpu_access, exchange, worker
 
 
 def ioctl(fd, api, num, data, direction=3):
@@ -82,11 +82,12 @@ def compare(raw, out, pitch, f, base=0, offset=0):
             # Estimate Y from a single 2x2 Bayer cell. Hardware interpolation
             # legitimately differs at edges and in noisy regions.
             p = base + y * pitch + x * 5 // 4
-            b = raw[p] * 4 + (raw[p + 4] & 3)
-            g0 = raw[p + 1] * 4 + ((raw[p + 4] >> 2) & 3)
-            p += pitch
-            g1 = raw[p] * 4 + (raw[p + 4] & 3)
-            r = raw[p + 1] * 4 + ((raw[p + 4] >> 2) & 3)
+            # GRBG is BGGR with the two rows exchanged.
+            top, bottom = (p + pitch, p) if grbg else (p, p + pitch)
+            b = raw[top] * 4 + (raw[top + 4] & 3)
+            g0 = raw[top + 1] * 4 + ((raw[top + 4] >> 2) & 3)
+            g1 = raw[bottom] * 4 + (raw[bottom + 4] & 3)
+            r = raw[bottom + 1] * 4 + ((raw[bottom + 4] >> 2) & 3)
             estimate = (601 * (g0 + g1) + 234 * b + 612 * r + 1024) // 2048
             i = offset + y * width + x
             luma = (out[i] + out[i + 1] + out[i + width] + out[i + width + 1]) // 256
@@ -117,18 +118,36 @@ def exchange_and_check(stack, sock, raw_fds, src_pitch):
 
 
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-if sys.argv[1:] == ["live"]:
-    width, height, count = 640, 480, 4
-elif sys.argv[1:] in (["live-binned"], ["dma-binned"]):
-    width, height, count = 2016, 1512, 4
-elif sys.argv[1:] in (["live-full"], ["dma-full"]):
-    width, height, count = 4032, 3024, 1
-else:
-    raise SystemExit("Expected a live or DMA camera mode")
+# Sensor, CSIPHY and native CAMSS size. Preserve the original IMX363
+# command names for both DMA-BUF and staging capture.
+camera_modes = {
+    "main": ("imx363", 0, 4032, 3024),
+    "main-binned": ("imx363", 0, 2016, 1512),
+    "aux": ("s5k5e8yx", 1, 2592, 1944),
+    "front": ("s5k2t7sp", 2, 5184, 3880),
+    "front-binned": ("s5k2t7sp", 2, 2592, 1940),
+}
+mode = sys.argv[1] if len(sys.argv) == 2 else ""
+kind, _, camera = mode.partition("-")
+if mode in ("live", "live-full", "dma-full"):
+    camera = "main"
+elif mode in ("live-binned", "dma-binned"):
+    camera = "main-binned"
+elif kind not in ("raw", "dma") or camera not in camera_modes:
+    raise SystemExit("Expected a RAW, live or DMA camera mode")
+model, phy_id, width, height = camera_modes[camera]
+expected = (width, height)
+if mode == "live":
+    width, height = 640, 480
+bayer, count = MODES[width, height]
+grbg = bayer == b"pgAA"
+metadata_only = kind == "raw"
+if metadata_only:
+    count = 60
 pitch = stride(width)
 area = width * height
-direct = sys.argv[1].startswith("dma-")
-raw = None if direct else bytearray(pitch * height * count)
+direct = kind == "dma"
+raw = None if direct or metadata_only else bytearray(pitch * height * count)
 with ExitStack() as stack:
     check()
     sock = stack.enter_context(worker()) if direct else None
@@ -142,24 +161,36 @@ with ExitStack() as stack:
         f.read_text().strip(): f.parent.name
         for f in Path("/sys/class/video4linux").glob("*/name")
     }
-    (sensor_name,) = [n for n in dev if n.startswith("imx363 ") and n.endswith("-0010")]
-    path = [sensor_name, "msm_csiphy0", "msm_csid0", "msm_vfe0_rdi0", "msm_vfe0_video0"]
+    matches = [n for n in dev if n.startswith(model + " ") and n in ids]
+    if len(matches) != 1:
+        raise RuntimeError(f"Expected one {model} sensor on CAMSS")
+    path = [matches[0], f"msm_csiphy{phy_id}", "msm_csid0", "msm_vfe0_rdi0", "msm_vfe0_video0"]
     edges = [(ids[s], int(i > 0), ids[d], 0) for i, (s, d) in enumerate(pairwise(path))]
     pads = [node(dev[n]) for n in path[:-1]]
     sensor, phy, csid, vfe = pads
-    video = node(dev[path[-1]])
 
     def restore(fd, api, num, data):
         ioctl(fd, api, num, bytearray(data))
 
-    def enable_link(edge):
+    def set_link(edge, enable):
         old = links[edge]
-        if old[40] & 1:
+        if bool(old[40] & 1) == enable:
             return
         link = old.copy()
-        link[40] |= 1
+        link[40] ^= 1
         ioctl(media, "|", 3, link)
         stack.callback(restore, media, "|", 3, old)
+
+    # libcamera leaves its route configured after closing all descriptors.
+    # The wrapper checks for outstanding CAMSS users. Only switch the idle
+    # CSID0 input, and restore it after closing our video node.
+    inputs = {(ids[f"msm_csiphy{i}"], 1, ids["msm_csid0"], 0) for i in range(3)}
+    for edge, link in links.items():
+        if link[40] & 1 and not link[40] & 2 and edge not in edges:
+            if edge not in inputs:
+                raise RuntimeError("Another camera route is configured")
+            set_link(edge, False)
+    video = node(dev[path[-1]])
 
     def release():
         ioctl(video, "V", 8, record(20, "III", 0, 9, 1))
@@ -168,7 +199,7 @@ with ExitStack() as stack:
         plane = ct.create_string_buffer(64)
         b = record(88, "II52xIQI", index, 9, 1, ct.addressof(plane), 1)
         ioctl(video, "V", num, b)
-        if num == 17 and direct:
+        if num == 17 and (direct or metadata_only):
             used = struct.unpack_from("I", plane)[0]
             data_offset = struct.unpack_from("I", plane, 16)[0]
             if data_offset != 0 or used < height * src_pitch:
@@ -176,10 +207,15 @@ with ExitStack() as stack:
         return b
 
     def capture():
-        if any(link[40] & 1 and not link[40] & 2 for link in links.values()):
-            raise RuntimeError("camera links already in use")
+        if not metadata_only and model == "imx363":
+            # BPS expects BGGR. libcamera can leave IMX363 in native RGGB.
+            for cid in (0x980914, 0x980915):  # hflip, vflip
+                old = ioctl(sensor, "V", 27, record(8, "I", cid))
+                if not struct.unpack_from("i", old, 4)[0]:
+                    ioctl(sensor, "V", 28, record(8, "Ii", cid, 1))
+                    stack.callback(restore, sensor, "V", 28, old)
         sensorfmt = getpad(sensor, 0)
-        if width == 2016:
+        if describe(sensorfmt)[:2] != expected:
             for cid in (0x980911, 0x9E0901):  # exposure, vblank
                 stack.callback(
                     restore,
@@ -190,17 +226,18 @@ with ExitStack() as stack:
                 )
             stack.callback(restore, sensor, "V", 5, sensorfmt)
             sensorfmt = sensorfmt.copy()
-            struct.pack_into("II", sensorfmt, 8, width, height)
+            struct.pack_into("II", sensorfmt, 8, *expected)
             ioctl(sensor, "V", 5, sensorfmt)
         w, h, code, field = struct.unpack_from("IIII", sensorfmt, 8)
         fourcc = {0x3007: b"pBAA", 0x300F: b"pRAA", 0x300E: b"pGAA", 0x300A: b"pgAA"}[
             code
         ]
-        expected = (2016, 1512) if width == 2016 else (4032, 3024)
-        if (w, h) != expected or fourcc != b"pBAA":
-            raise RuntimeError("Unexpected IMX363 mode")
+        # RAW statistics also work with a flipped main-camera mosaic.
+        allow_flip = metadata_only and model == "imx363"
+        if (w, h) != expected or (fourcc != bayer and not allow_flip):
+            raise RuntimeError(f"Unexpected {model} mode")
         for edge in edges:
-            enable_link(edge)
+            set_link(edge, True)
         for fd in [phy, csid, vfe]:
             old = getpad(fd, 0)
             if describe(old) != describe(getpad(fd, 1)):
@@ -232,7 +269,7 @@ with ExitStack() as stack:
             length, offset = struct.unpack_from("II", pl, 4)
             if length < h * src_pitch:
                 raise RuntimeError("short plane")
-            if not direct:
+            if raw is not None:
                 buffers.append(
                     stack.enter_context(
                         mmap.mmap(
@@ -247,11 +284,14 @@ with ExitStack() as stack:
             buf_op(15, i)
         ioctl(video, "V", 18, record(4, "I", 9), 1)
         try:
+            if metadata_only:
+                check_stream(src_pitch)
+                return
             start = ((h - height) // 2) * src_pitch + (w - width) // 8 * 5
             line = width * 5 // 4
             for f in range(4 + count):
                 if not select.select([video], [], [], 1)[0]:
-                    raise RuntimeError("IMX363 timeout")
+                    raise RuntimeError(f"{model} timeout")
                 b = buf_op(17, src_pitch=src_pitch)
                 idx = struct.unpack_from("I", b)[0]
                 if struct.unpack_from("I", b, 12)[0] & 64:
@@ -281,10 +321,34 @@ with ExitStack() as stack:
             print("STREAMOFF, exported", len(raw_fds), "CAMSS DMA-BUFs")
             exchange_and_check(stack, sock, raw_fds, src_pitch)
 
+    def check_stream(src_pitch):
+        timestamps = []
+        for i in range(count):
+            if not select.select([video], [], [], 2)[0]:
+                raise RuntimeError(f"{model} timeout after {i} frames")
+            b = buf_op(17, src_pitch=src_pitch)
+            index, _, _, flags = struct.unpack_from("IIII", b)
+            sec, usec = struct.unpack_from("ll", b, 24)
+            seq = struct.unpack_from("I", b, 56)[0]
+            if i == 0:
+                first_seq = seq
+            if flags & 64 or seq != first_seq + i:
+                raise RuntimeError(f"{model} dropped or invalid frame at sequence {seq}")
+            timestamps.append(sec * 1000000 + usec)
+            buf_op(15, index)
+        intervals = [b - a for a, b in pairwise(timestamps)]
+        if min(intervals) <= 0:
+            raise RuntimeError("Non-monotonic frame timestamps")
+        fps = len(intervals) * 1000000 / sum(intervals)
+        print(
+            f"{model} {width}x{height} frames={count} fps={fps:.3f} "
+            f"max_interval_ms={max(intervals) / 1000:.3f}"
+        )
+
     capture()
 
 print("Sensor stopped, graph restored")
-if not direct:
+if raw is not None:
     out = process(raw, width, height, count)
     for f in range(count):
         compare(raw, out, pitch, f, f * pitch * height, f * area * 3 // 2)

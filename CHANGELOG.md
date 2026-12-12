@@ -13,7 +13,8 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ### 新增
 
-- kernel: 新增后置主摄离线硬件 ISP 工具 `sirius-isp`，可通过原厂 vendor 固件将 RAW10 处理为彩色 P010，并支持跨进程零拷贝传帧。[使用说明](docs/CAMERA.md#7-离线硬件-isp)
+- kernel: **前摄和后置副摄可用了**。三颗摄像头都支持约 30 fps 的 RAW10 采集和 libcamera 彩色预览。前摄支持 5184×3880 全幅和 2592×1940 合并模式。
+- kernel: 新增离线硬件 ISP 工具 `sirius-isp`，可通过原厂 vendor 固件将三颗摄像头的 RAW10 处理为彩色 P010，并支持跨进程零拷贝传帧。[使用说明](docs/CAMERA.md#7-离线硬件-isp)
 - system: **内核镜像内置 Venus VA-API 驱动**，支持 H.264、HEVC Main/Main10、VP8、VP9 硬解和 H.264、HEVC Main、VP8 硬编。升级后使用 Debian 的 libva 即可自动发现驱动。
 - system: 一键自检加入 VA-API，支持用 `sirius-test --vaapi --full` 单独测试 H.264 和 HEVC 硬编硬解。
 - rootfs: GNOME 和 Server 默认安装 VA-API 运行库及 `vainfo`，开机即可检查硬件编解码能力。实际编解码自检还需安装 `ffmpeg`。

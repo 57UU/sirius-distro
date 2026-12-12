@@ -23,7 +23,15 @@ BPS_DMABUF = 0x40305302
 MAX_FDS = 4
 REQUEST = struct.Struct("=IIII4i4i")
 PACKET = struct.Struct("=4sIIIII")
-MODES = {(640, 480): 4, (2016, 1512): 4, (4032, 3024): 1}
+# The kernel ABI fixes both the Bayer phase and batch limit per geometry.
+MODES = {
+    (640, 480): (b"pBAA", 4),
+    (2016, 1512): (b"pBAA", 4),
+    (4032, 3024): (b"pBAA", 1),
+    (2592, 1944): (b"pgAA", 1),
+    (2592, 1940): (b"pgAA", 1),
+    (5184, 3880): (b"pgAA", 1),
+}
 
 
 def allocate(stack, length):
@@ -84,7 +92,8 @@ def recv_packet(stack, sock):
     if len(data) != PACKET.size or flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC):
         raise ValueError("truncated packet")
     kind, width, height, pitch, n, usec = PACKET.unpack(data)
-    if not 1 <= n == len(fds) <= MODES.get((width, height), 0):
+    _, limit = MODES.get((width, height), (None, 0))
+    if not 1 <= n == len(fds) <= limit:
         raise ValueError("unsupported packet geometry or fd count")
     return kind, width, height, pitch, list(fds), usec
 
@@ -94,8 +103,8 @@ def serve(sock):
     # heap is opened, so all frame handles must cross the socket.
     with ExitStack() as stack:
         kind, width, height, pitch, raw, _ = recv_packet(stack, sock)
-        if kind != b"pBAA":
-            raise ValueError("expected packed BGGR10")
+        if kind != MODES[width, height][0]:
+            raise ValueError("unexpected Bayer order for this RAW10 mode")
         p010 = [allocate(stack, width * height * 3) for _ in raw]
         usec = submit(width, height, pitch, raw, p010)
         send_packet(sock, b"P010", width, height, 2 * width, p010, usec)
@@ -133,7 +142,7 @@ def worker():
 
 def exchange(stack, sock, width, height, pitch, raw):
     start = time.monotonic_ns()
-    send_packet(sock, b"pBAA", width, height, pitch, raw)
+    send_packet(sock, MODES[width, height][0], width, height, pitch, raw)
     kind, w, h, row, outputs, usec = recv_packet(stack, sock)
     elapsed = (time.monotonic_ns() - start) / 1e6
     if (kind, w, h, row, len(outputs)) != (b"P010", width, height, width * 2, len(raw)):
