@@ -22,6 +22,9 @@ sudo SIRIUS_BASE=/path/to/base ./build-server.sh
 
 基座设备能力：modem/WLAN 固件（在 system 分区，rootfs 不含固件）、`pd-mapper`、rmtfs/tqftpserv、wifi-shutdown、ADSP 不恢复规则、sysrq、wlan0 命名+固定 MAC、蓝牙 UART 自加载+固定地址、RNDIS usb0 静态地址（见 docs/STABLE-MAC.md）；音频基线：用户进 audio 组（/dev/snd 属主 root:audio，否则用户态报 no soundcards）、`sirius-audio-init` 开机挂 Speaker 路由（见 docs/AUDIO-BRINGUP.md §6）。
 
+`$SIRIUS_BASE_PKGS` 包含 `libva2`、`libva-drm2` 和 `vainfo`，配合 system 镜像内的 Venus 驱动即可检查 VA-API 能力。
+实际编解码自检需另装 `ffmpeg`，详见 [视频测试说明](../docs/VENUS-NOTES.md#升级后使用)。
+
 ## 两口味差异（只差上层）
 
 ```text

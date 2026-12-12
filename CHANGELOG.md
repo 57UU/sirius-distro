@@ -15,6 +15,7 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 - system: **内核镜像内置 Venus VA-API 驱动**，支持 H.264、HEVC Main/Main10、VP8、VP9 硬解和 H.264、HEVC Main、VP8 硬编。升级后使用 Debian 的 libva 即可自动发现驱动。
 - system: 一键自检加入 VA-API，支持用 `sirius-test --vaapi --full` 单独测试 H.264 和 HEVC 硬编硬解。
+- rootfs: GNOME 和 Server 默认安装 VA-API 运行库及 `vainfo`，开机即可检查硬件编解码能力。实际编解码自检还需安装 `ffmpeg`。
 
 ### 修复
 

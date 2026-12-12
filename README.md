@@ -160,7 +160,7 @@ charging / battery profile / SMB1355: see `docs/CHARGING.md`.
 ```
 
 `kernel` 目标需要 `patchelf`、GNU `tar` 和 `xz`，并须通过 `sudo ./build.sh kernel` 或免密 sudo 取得 root 权限。镜像里的 glue 必须是 root 所有。
-镜像默认包含 Venus VA-API 驱动。更新 system 后，装有 `vainfo` 的设备可直接运行
+system 镜像包含 Venus VA-API 驱动。新构建的 GNOME 和 Server rootfs 默认安装 `libva2`、`libva-drm2` 和 `vainfo`，可直接运行
 `vainfo --display drm --device /dev/dri/renderD128`，详见 [VA-API](docs/VENUS-NOTES.md#4-va-api)。
 设备守护进程依赖 rootfs 的 glibc（≥2.38）和 GLib 家族。VA-API 插件使用 Debian 的 libva、libdrm 和 C++ 运行库，见
 [docs/KERNEL-IMG-STORE.md](docs/KERNEL-IMG-STORE.md) §4。

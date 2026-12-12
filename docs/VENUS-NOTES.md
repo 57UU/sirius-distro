@@ -58,12 +58,21 @@ system 镜像默认打包 [glue/vaapi](../glue/vaapi/README.md) 中的预编译�
 已有 glue 支持的 Debian 13 arm64 系统更新 system 镜像并重启即可。启动时 `systemd-tmpfiles`
 将 `/usr/lib/aarch64-linux-gnu/dri/{msm,venus}_drv_video.so` 链接到
 `/mnt/sysmod/glue/vaapi/venus_drv_video.so`。已有同名文件或软链接会保留。
-libva 根据 MSM DRM 自动选择驱动，无需全局环境变量。按需安装应用和 libva 运行库。
+libva 根据 MSM DRM 自动选择驱动，无需全局环境变量。
+新构建的 GNOME 和 Server rootfs 默认安装 `libva2`、`libva-drm2` 和 `vainfo`。
+只升级 system 会保留原有 rootfs，旧系统缺少这些包时可执行
+`sudo apt install --no-install-recommends libva2 libva-drm2 vainfo`。
 
 ```bash
-sudo apt install --no-install-recommends vainfo ffmpeg
-sudo /mnt/sysmod/glue/scripts/sirius-test --vaapi --full
+sudo /mnt/sysmod/glue/scripts/sirius-test --vaapi
 vainfo --display drm --device /dev/dri/renderD128
+```
+
+如需实际测试编解码，可另装 Debian 的 FFmpeg。
+
+```bash
+sudo apt install --no-install-recommends ffmpeg
+sudo /mnt/sysmod/glue/scripts/sirius-test --vaapi --full
 ffmpeg -hwaccel vaapi -hwaccel_device /dev/dri/renderD128 \
   -hwaccel_output_format vaapi -i input.mp4 -benchmark -f null -
 ```

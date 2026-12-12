@@ -47,8 +47,10 @@ QRTR modem 和 uim-watch 就绪（最多 120s）。已就绪时零等待，避�
 
 ### 视频检查的跳过条件
 
-缺少 `vainfo` 或 `ffmpeg` 时仅跳过依赖该工具的检查。可用
-`sudo apt install --no-install-recommends vainfo ffmpeg` 补齐。硬件忙时相应编解码项为 SKIP。
+新构建的 GNOME 和 Server rootfs 默认安装 VA-API 运行库和 `vainfo`。旧系统可用
+`sudo apt install --no-install-recommends vainfo` 补齐。运行 `--full` 的实际编解码检查还需要
+`ffmpeg`，可用 `sudo apt install --no-install-recommends ffmpeg` 安装。
+缺少工具时仅跳过依赖该工具的检查。硬件忙时相应编解码项为 SKIP。
 系统 DRI 入口由其他驱动占用时保留该覆盖并提示 SKIP。入口缺失、断链、驱动无法加载、
 能力缺失或实际编解码失败会计入 FAIL。
 
