@@ -92,7 +92,7 @@ sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.tar.xz
 | Modem/IPA    | Working       | single SIM only |
 | GPS/GNSS     | Working       | outdoor verified |
 | IR TX        | Working       |      |
-| Camera       | Partial       | IMX363 rear only, very unstable |
+| Camera       | Partial       | [IMX363 rear only](docs/CAMERA.md) |
 | Fingerprint  | Broken        |      |
 | Video decode | Working       | H.264 VP8 VP9 HEVC MPEG-2 |
 | Video encode | Working      | ffmpeg <= 9.1 segfaults on non-32-aligned height (fixed in upstream) |

@@ -11,6 +11,10 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.1.1...HEAD)
 
+### 修复
+
+- kernel: 修复后置主摄在息屏后无法启动、拍摄中途息屏后画面冻结的问题，并修正应用读取的像素速率和初始曝光上限。
+
 ## [3.1.1](https://github.com/57UU/sirius-distro/compare/v3.1...v3.1.1) - 2026-12-08
 
 ### 新增
