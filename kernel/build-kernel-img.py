@@ -24,25 +24,73 @@ ATH10K = "ath10k/WCN3990/hw1.0"
 FACTORY_MODEM = Path("/mnt/sirius-modem/image")
 FACTORY_DSP = Path("/mnt/sirius-dsp/adsp")
 ICP_FIRMWARE = "qcom/sdm710/sirius/CAMERA_ICP.elf"
-FACTORY_VENDOR = Path("/run/sirius/isp/vendor")
+FACTORY_VENDOR = Path("/mnt/sirius-vendor")
+SIRIUS = "qcom/sdm710/sirius"
+TAS_CAL = "ti/tas2557/tas2557_cal.bin"
 DTB = "sdm710-xiaomi-sirius.dtb"
 
+# The factory SQE (0x187) is too old for the mainline Adreno driver.
+# The other retained payloads have no equivalent in the Sirius factory stores.
 FIRMWARE_FILES = {
-    f"{PYXIS}/a615_zap.mbn": "gpu/a615_zap.mbn",
     "qcom/a630_sqe.fw": "gpu/a630_sqe.fw",
-    "qcom/a630_gmu.bin": "gpu/a630_gmu.bin",
-    f"{PYXIS}/ipa_fws.mbn": "ipa-sirius/ipa_fws.mbn",
-    f"{PYXIS}/cdspr.jsn": "cdsp-sirius/cdspr.jsn",
     "st_fts_v521.ftb": "touch/st_fts_v521.ftb",
-    f"{PYXIS}/Global_cal.acdb": "acdb/Forte_Global_cal.acdb",
-    "tas2557_uCDSP.bin": "tas2557/tas2557_uCDSP.bin",
-    "ti/tas2557/tas2557_cal.bin": "tas2557/tas2557_cal.bin.sirius",
     f"{ATH10K}/firmware-5.bin": "ath10k/firmware-5.bin.WCN3990",
-    f"{ATH10K}/wlanmdsp.mbn": "ath10k/wlanmdsp.mbn.WCN3990",
     "qca/crbtfw21.tlv": "qca/ubuntu25-crbtfw21.tlv",
     "qca/crnv21.bin": "qca/crnv21.bin.sirius",
     "regulatory.db": "regdb/regulatory.db",
     "regulatory.db.p7s": "regdb/regulatory.db.p7s",
+    f"{PYXIS}/adsp/libSuperSensor_skel.so": "rfsa-adsp/libSuperSensor_skel.so",
+    f"{PYXIS}/adsp/nuance.scd": "rfsa-adsp/nuance.scd",
+}
+
+# Relative to the unmodified MIUI vendor filesystem. Keep the kernel's
+# original names and expose only the requested files in /lib/firmware.
+VENDOR_FILES = {
+    ICP_FIRMWARE: "firmware/CAMERA_ICP.elf",
+    f"{PYXIS}/a615_zap.mbn": "firmware/a615_zap.elf",
+    "qcom/a630_gmu.bin": "firmware/a630_gmu.bin",
+    f"{PYXIS}/ipa_fws.mbn": "firmware/ipa_fws.mdt",
+    **{f"{PYXIS}/ipa_fws.b{i:02}": f"firmware/ipa_fws.b{i:02}" for i in range(5)},
+    "tas2557_uCDSP.bin": "firmware/tas2557_uCDSP_aac.bin",
+    f"{PYXIS}/Global_cal.acdb": "etc/acdbdata/Forte/Forte_Global_cal.acdb",
+    f"{PYXIS}/adsp/adsp_avs_config.acdb": "etc/acdbdata/adsp_avs_config.acdb",
+}
+
+FORTE_CALIBRATIONS = ("Bluetooth", "General", "Global", "Handset", "Hdmi", "Headset", "Speaker")
+
+VENDOR_RFSA = (
+    "capi_v2_aptX_Classic.so",
+    "capi_v2_aptX_HD.so",
+    "dirac_resource.dar",
+    "libBeautyShot_skel.so",
+    "libVC1Dec.so",
+    "libVC1DecDsp_skel.so",
+    "libapps_mem_heap.so",
+    "libarcsoft_dualcam_refocus_skel.so",
+    "libdirac-capiv2.so",
+    "libdspCV_skel.so",
+    "libdsp_streamer_add_constant.so",
+    "libdsp_streamer_skel.so",
+    "libfastcvadsp.so",
+    "libfastcvdsp_skel.so",
+    "libhexagon_nn_skel.so",
+    "libscveBlobDescriptor_skel.so",
+    "libscveObjectSegmentation_skel.so",
+    "libscveT2T_skel.so",
+    "libsns_device_mode_skel.so",
+    "libsns_low_lat_stream_skel.so",
+    "misound_res.bin",
+)
+
+MODEM_FILES = {
+    f"{ATH10K}/board.bin": "bdf_e2.bin",
+    f"{ATH10K}/wlanmdsp.mbn": "wlanmdsp.mbn",
+    f"{PYXIS}/adspr.jsn": "adspr.jsn",
+    f"{PYXIS}/adspua.jsn": "adspua.jsn",
+    f"{PYXIS}/cdspr.jsn": "cdspr.jsn",
+    f"{PYXIS}/cdsp_root_pd.jsn": "cdspr.jsn",
+    f"{PYXIS}/modem_root_pd.jsn": "modemr.jsn",
+    f"{PYXIS}/wlan_pd.jsn": "modemuw.jsn",
 }
 
 FACTORY_SEGMENTS = {
@@ -93,11 +141,8 @@ FACTORY_DSP_ADSP = (
 
 FIRMWARE_MD5 = {
     f"{ATH10K}/firmware-5.bin": "d16e3444f68ee48c548a891b9f9279e1",
-    f"{ATH10K}/wlanmdsp.mbn": "259b4f9e4aef57a5051f27a201653262",
     "qcom/a630_sqe.fw": "9f2540d789d9fd4699a566d97fcabded",
-    "qcom/a630_gmu.bin": "ab20135f7adf48e0f344282a37da80e4",
     "qca/crbtfw21.tlv": "a590087df8f7ba34053956e9b5243bc9",
-    f"{PYXIS}/ipa_fws.mbn": "4f3c8cac8e681948b1a3235163a3fa9f",
     "qca/crnv21.bin": "3947c734ced07630d9c2c4ba48f72157",
 }
 
@@ -156,38 +201,33 @@ def stage_firmware(firmware):
     for destination, source in FIRMWARE_FILES.items():
         install(FIRMWARE / source, firmware / destination)
 
-    # glue's automount supplies the stock ELF only on the target.
-    icp = firmware / ICP_FIRMWARE
-    icp.parent.mkdir(parents=True, exist_ok=True)
-    icp.symlink_to(FACTORY_VENDOR / "firmware" / icp.name)
+    def link(destination, target):
+        path = firmware / destination
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(target)
 
-    pyxis = firmware / PYXIS
-    for index in range(5):
-        name = f"ipa_fws.b{index:02}"
-        install(FIRMWARE / "ipa-sirius" / name, pyxis / name)
+    for destination, source in VENDOR_FILES.items():
+        link(destination, FACTORY_VENDOR / source)
+    for kind in FORTE_CALIBRATIONS:
+        name = f"Forte_{kind}_cal.acdb"
+        link(f"{SIRIUS}/{name}", FACTORY_VENDOR / "etc/acdbdata/Forte" / name)
+    for name in VENDOR_RFSA:
+        link(f"{PYXIS}/adsp/{name}", FACTORY_VENDOR / "lib/rfsa/adsp" / name)
 
-    # Linux and the device daemons keep their existing firmware paths.
+    for destination, source in MODEM_FILES.items():
+        link(destination, FACTORY_MODEM / source)
     for name, segments in FACTORY_SEGMENTS.items():
-        (pyxis / f"{name}.mbn").symlink_to(FACTORY_MODEM / f"{name}.mdt")
+        link(f"{PYXIS}/{name}.mbn", FACTORY_MODEM / f"{name}.mdt")
         for index in segments:
             segment = f"{name}.b{index:02}"
-            (pyxis / segment).symlink_to(FACTORY_MODEM / segment)
+            link(f"{PYXIS}/{segment}", FACTORY_MODEM / segment)
     for name in ("mba.mbn", "wlanmdsp.mbn", "qdsp6m.qdb", "modem_pr"):
-        (pyxis / name).symlink_to(FACTORY_MODEM / name)
-    (firmware / ATH10K / "board.bin").symlink_to(FACTORY_MODEM / "bdf_e2.bin")
-
-    for pattern, destination in (("pyxis-phone/*.jsn", pyxis),
-                                 ("acdb/Forte/*.acdb", firmware / "qcom/sdm710/sirius")):
-        sources = sorted(FIRMWARE.glob(pattern))
-        if not sources:
-            raise ValueError(f"missing firmware matching {pattern}")
-        for source in sources:
-            install(source, destination / source.name)
-    adsp_dir = pyxis / "adsp"
-    shutil.copytree(FIRMWARE / "rfsa-adsp", adsp_dir, symlinks=True, dirs_exist_ok=True)
-    install(FIRMWARE / "acdb/adsp_avs_config.acdb", adsp_dir / "adsp_avs_config.acdb")
+        link(f"{PYXIS}/{name}", FACTORY_MODEM / name)
     for name in FACTORY_DSP_ADSP:
-        (adsp_dir / name).symlink_to(FACTORY_DSP / name)
+        link(f"{PYXIS}/adsp/{name}", FACTORY_DSP / name)
+
+    # sirius-glue-setup stages only the local speaker calibration in tmpfs.
+    link(TAS_CAL, "/run/sirius-glue/tas2557_cal.bin")
 
     for name, expected in FIRMWARE_MD5.items():
         if hashlib.md5((firmware / name).read_bytes(), usedforsecurity=False).hexdigest() != expected:

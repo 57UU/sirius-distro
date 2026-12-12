@@ -21,7 +21,7 @@ kernel (cmdline root=mmcblk0p81)
   +-- 用户 session：pipewire + wireplumber（preset 自启），wpctl 控音量
 ```
 
-- /tmp 重启清空（散模块放 /home/u57u）；vendor 只读，改文件先 remount rw，改完 ro 或重打镜像。
+- 原厂 vendor 保持只读。需要调整路径时修改 system 镜像的软链接映射并重新打包。
 
 ## 3. ADSP（Phase A，已完成）
 
@@ -44,12 +44,12 @@ Audio PD 通过 ADSP FastRPC 节点的 `memory-region` 使用独立的 8 MiB 远
 - 喇叭单颗：整机一颗扬声器，左右声道都混经它出声（2026-10-20 实测，立体声素材两边都听得到）。出厂 dtbo `mono_speaker=right` 只是混音策略，非通路限制。
 - S16 硬约束（PipeWire 静音案）：机器驱动 startup 约束 S16_LE。LPASS 总线 16bit，FE 通告 S24，PipeWire 开 S24，ASM->AFE 不转换 = 跑着无声；aplay 默认 S16 所以一直好。偏方存档：asound.conf 包 plug + WP 改 api.alsa.path（ACP 只要 hw 路径，sink 消失）。
 
-## 5. 固件现状（firmware/）
+## 5. 固件现状
 
-- dsp-adsp/：36 文件 + adsp_avs_config.acdb = DSP 点名的 31 音频/语音模块 + 6 系统 skel + CHRE/sensor 全套 + aptX + fastrpc_shell_0 + cellinfo。已剔除 map_*.txt×4、相机/计算/lowi/testapp 8 个。手机 vendor 仍完整 72 件，下次重打 vendor 自动精简。
-- rfsa-adsp/：23 件，sensor PD 必需（缺则 DOG），不动。
-- acdb/：Forte 全套 + Global_cal（改名装机 pyxis/Global_cal.acdb）。
-- tas2557/：uCDSP.bin（PPC SmartAmp，3 programs/6 configs，48k 固定 PRG0 Tuning Mode + CFG0，解析见 workspace/fwscan.py）+ 本机出厂校准 tas2557_cal.bin.sirius（persist/audio 原样，AAC 喇叭 Re=6.69，换机器要换；装机 ti/tas2557/tas2557_cal.bin，缺省也能响）+ 报告 txt。
+- initrd 只读挂载原厂分区。ADSP 目录中的 36 个文件来自 `dsp/adsp/`，另有 21 个 RFSA 文件来自 `vendor/lib/rfsa/adsp/`。保留旧版的 `libSuperSensor_skel.so` 和 `nuance.scd` 以兼容原有请求。
+- Forte 全套、`pyxis/Global_cal.acdb` 和 `adsp_avs_config.acdb` 均从 `vendor/etc/acdbdata/` 读取。
+- `tas2557_uCDSP.bin` 指向 `vendor/firmware/tas2557_uCDSP_aac.bin`。glue 在 udev 启动前从只读 persist 的 `audio/tas2557_cal.bin` 读取本机校准，放入 `/run/sirius-glue/`，然后卸载 persist。系统不分发单台机器的校准数据。缺少校准时驱动使用默认参数。
+- 详细映射见[固件来源](../firmware/README.md)。
 
 ## 6. 用户态：UCM + PipeWire（pipewire-only）
 

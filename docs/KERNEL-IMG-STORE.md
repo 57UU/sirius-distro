@@ -77,8 +77,8 @@ glue/
 ## 5. 启动链
 
 1. initrd `find_sysmod_dev` 定位 `/dev/mmcblk0p79`（`sysmod_part=` 可覆盖）→ `expand-part` → `mount -o ro` → `mount --move` 至 `/mnt/sysmod`。
-2. initrd 将原厂 `modem`（默认 `mmcblk0p76`，可通过 `modem_part=` 指定）只读挂到 `/mnt/sirius-modem`，将原厂 `dsp`（默认 `mmcblk0p65`，可通过 `dsp_part=` 指定）只读挂到 `/mnt/sirius-dsp`，固件目录中的链接分别指向原厂 `image/` 与 `adsp/`。随后 bind `lib/modules/<uname -r>` 和 `lib/firmware` 至新根。蓝牙 NVM 继续从 `persist` 取本机地址。
-3. `switch_root` 后 systemd 调 stub → 生成器生成 unit → `sirius-glue-setup.service` 准备 `/run` 配置与工厂 MAC drop-in。
+2. initrd 将原厂 `modem`（默认 `mmcblk0p76`，可通过 `modem_part=` 指定）只读挂到 `/mnt/sirius-modem`，将原厂 `dsp`（默认 `mmcblk0p65`，可通过 `dsp_part=` 指定）只读挂到 `/mnt/sirius-dsp`，固件目录中的链接分别指向原厂 `image/` 与 `adsp/`。原厂 `vendor`（默认 `mmcblk0p80`，可通过 `vendor_part=` 指定）以 `ro,noload,nodev,nosuid,noexec` 挂到 `/mnt/sirius-vendor`。随后 bind `lib/modules/<uname -r>` 和 `lib/firmware` 至新根。蓝牙 NVM 继续从 `persist` 取本机地址。
+3. `switch_root` 后 systemd 调 stub → 生成器生成 unit → `sirius-glue-setup.service` 准备 `/run` 配置与工厂 MAC drop-in，同时把可选的本机 TAS2557 校准暂存到 `/run/sirius-glue/`。
 4. 排查日志：`dmesg | grep -E "sysmod|sirius-glue"`、`journalctl -b -u sirius-glue-setup`。
 
 `/boot/Image` 和 `/boot/efi/BOOTAA64.EFI` 是同一个 ext4 文件的两个硬链接，分别供 extlinux 和 EFI 加载。
@@ -98,7 +98,7 @@ fastboot flash system build/kernel-<版本>.img && fastboot reboot
 - systemd 关机阶段进入内存中的 exitrd，确认 `system` 及其绑定挂载已卸载后写入 `system`，再重启。单分区升级中途断电时可用 Fastboot 恢复。
 - 镜像基础版本取 `CHANGELOG.md` 最新的数字版本标题。`Unreleased` 有变更条目时，文件名和镜像内版本都追加 `+`（如 `kernel-3.0+.img`、`kernel-3.0+.tar.xz` 和 `v3.0+`）。缺少版本文件的旧镜像显示 `unknown`。正式发布前将变更归入新版本条目，重新构建，默认上传 `kernel-<版本>.tar.xz`。
 - `./build.sh kernel` 直接生成 `build/kernel-<版本>.img` 和 `build/kernel-<版本>.tar.xz`。归档通过 GNU `tar` 和并行 `xz` 生成，顶层仅包含镜像文件。指定 `OUT` 时，归档随镜像输出到同一目录。Fastboot 刷机使用解包后的 `.img`。
-- `sirius_icp` 是内核树内模块，随 `modules_install` 安装到 `lib/modules/<版本>/kernel/drivers/media/platform/qcom/sirius-icp/`。ICP 节点直接定义在 `sdm710-xiaomi-sirius.dts`，打包脚本使用内核生成的 DTB。原厂 vendor 由 glue 按需只读挂载，缺失时只影响[离线 ISP](CAMERA.md#7-离线硬件-isp)。
+- `sirius_icp` 是内核树内模块，随 `modules_install` 安装到 `lib/modules/<版本>/kernel/drivers/media/platform/qcom/sirius-icp/`。ICP 节点直接定义在 `sdm710-xiaomi-sirius.dts`，打包脚本使用内核生成的 DTB。原厂 vendor 由 initrd 在启动时挂载，缺失会影响 GPU、IPA、音频、传感器和[离线 ISP](CAMERA.md#7-离线硬件-isp)。[固件映射](../firmware/README.md)列出需保留的分区。
 - `./build.sh kernel` 打包完成后用 `resize2fs -M` 缩小导出的 ext4 镜像。指定 `IMG_SIZE` 可导出固定大小。首次启动时，initrd 会在挂载前把文件系统扩到整个 `system` 分区。
 - 镜像和归档的权限均为 `0644`。通过 `sudo ./build.sh kernel` 构建时，两者的属主和属组均归还给调用者。rootfs 树与 `workspace/build/base` 属 root。
 - **升级兼容**：`旧 rootfs + 新 system` 通常安全（旧 `/etc` 同名覆盖优先）；`新 rootfs + 旧 system` **会坏**（缺 `glue/run`、tmpfiles 等）。首次引入 glue 的版本（2026-11-15 起）须两边同批刷写。

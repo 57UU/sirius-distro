@@ -218,14 +218,43 @@ class KernelIspTests(unittest.TestCase):
             self.assertEqual(subprocess.check_output(
                 ['modinfo', '-F', key, module], text=True).strip(), value)
 
-    def test_factory_isp_link_is_supplied_by_vendor_mount(self):
+    def test_factory_firmware_links(self):
         firmware = self.work / 'firmware'
         kernel_build.stage_firmware(firmware)
-        path = firmware / kernel_build.ICP_FIRMWARE
-        self.assertTrue(path.is_symlink())
-        mount = (REPO / 'glue/units/run-sirius-isp-vendor.mount').read_text()
-        self.assertIn(f'Where={path.readlink().parent.parent}\n', mount)
-        self.assertEqual(path.readlink().name, 'CAMERA_ICP.elf')
+        pyxis = kernel_build.PYXIS
+        modem = Path('/mnt/sirius-modem/image')
+        vendor = Path('/mnt/sirius-vendor')
+        init = (REPO / 'boot/initrd/initramfs/init').read_text()
+        self.assertIn('get_cmdline_param vendor_part', init)
+        self.assertIn('mmcblk0p80', init)
+        self.assertIn(f'mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$_vendor_dev" "$_root{vendor}"', init)
+        self.assertLess(init.index('mount -t ext4 -o ro,noload'), init.index('mount -o bind "$_root/mnt/sysmod/lib/firmware"'))
+        expected = {
+            kernel_build.ICP_FIRMWARE: vendor / 'firmware/CAMERA_ICP.elf',
+            f'{pyxis}/ipa_fws.mbn': vendor / 'firmware/ipa_fws.mdt',
+            f'{pyxis}/a615_zap.mbn': vendor / 'firmware/a615_zap.elf',
+            'qcom/a630_gmu.bin': vendor / 'firmware/a630_gmu.bin',
+            'tas2557_uCDSP.bin': vendor / 'firmware/tas2557_uCDSP_aac.bin',
+            f'{pyxis}/Global_cal.acdb': vendor / 'etc/acdbdata/Forte/Forte_Global_cal.acdb',
+            f'{pyxis}/adsp/adsp_avs_config.acdb': vendor / 'etc/acdbdata/adsp_avs_config.acdb',
+            f'{kernel_build.ATH10K}/wlanmdsp.mbn': modem / 'wlanmdsp.mbn',
+            f'{pyxis}/wlan_pd.jsn': modem / 'modemuw.jsn',
+            f'{pyxis}/modem_root_pd.jsn': modem / 'modemr.jsn',
+            f'{pyxis}/cdsp_root_pd.jsn': modem / 'cdspr.jsn',
+            kernel_build.TAS_CAL: Path('/run/sirius-glue/tas2557_cal.bin'),
+        }
+        for i in range(5):
+            name = f'ipa_fws.b{i:02}'
+            expected[f'{pyxis}/{name}'] = vendor / 'firmware' / name
+        for name in kernel_build.VENDOR_RFSA:
+            expected[f'{pyxis}/adsp/{name}'] = vendor / 'lib/rfsa/adsp' / name
+        for dest, target in expected.items():
+            with self.subTest(dest=dest):
+                self.assertEqual((firmware / dest).readlink(), target)
+        self.assertEqual(len(list((firmware / 'qcom/sdm710/sirius').glob('Forte_*.acdb'))), 7)
+        self.assertFalse((firmware / 'qcom/a630_sqe.fw').is_symlink())
+        self.assertEqual({str(p.relative_to(firmware)) for p in firmware.rglob('*')
+                          if not p.is_symlink() and p.is_file()}, set(kernel_build.FIRMWARE_FILES))
 
     @unittest.skipUnless(shutil.which('fdtget'), 'requires fdtget')
     def test_native_dtb_resolves_icp_providers_and_keeps_camss(self):

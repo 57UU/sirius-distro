@@ -47,9 +47,9 @@ if [ "$(cat /sys/module/qcom_camss/refcnt 2>/dev/null || echo 0)" != 0 ]; then
     echo 'CAMSS is busy. Close any other camera client first.' >&2
     exit 75
 fi
-# Trigger the read-only vendor automount before opening any camera device.
+# Check the factory mount before opening any camera device.
 if [ ! -s "$firmware" ]; then
-    echo "Missing $firmware. Check the stock vendor partition and run-sirius-isp-vendor.mount." >&2
+    echo "Missing $firmware. Check the stock vendor partition at /mnt/sirius-vendor." >&2
     exit 1
 fi
 run_stage() {

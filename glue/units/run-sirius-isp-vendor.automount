@@ -1,7 +1,0 @@
-[Unit]
-Description=On-demand access to the Sirius stock ISP firmware
-
-[Automount]
-Where=/run/sirius/isp/vendor
-DirectoryMode=0700
-TimeoutIdleSec=60s

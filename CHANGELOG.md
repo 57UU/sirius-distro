@@ -18,6 +18,10 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 - system: 一键自检加入 VA-API，支持用 `sirius-test --vaapi --full` 单独测试 H.264 和 HEVC 硬编硬解。
 - rootfs: GNOME 和 Server 默认安装 VA-API 运行库及 `vainfo`，开机即可检查硬件编解码能力。实际编解码自检还需安装 `ffmpeg`。
 
+### 变更
+
+- system: GPU、IPA、功放和大部分音频、传感器固件改从原厂分区只读加载，内核镜像缩小约 9 MiB。扬声器校准改用本机出厂数据。升级前请保留原厂 `vendor`、`modem`、`dsp` 和 `persist` 分区。[固件来源](firmware/README.md)
+
 ### 修复
 
 - kernel: 修复后置主摄在息屏后无法启动、拍摄中途息屏后画面冻结的问题，并修正应用读取的像素速率和初始曝光上限。

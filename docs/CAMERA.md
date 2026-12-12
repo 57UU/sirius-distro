@@ -103,11 +103,11 @@ sudo /mnt/sysmod/glue/scripts/sirius-isp dma-full     # 4032×3024 全幅 1 帧
 sudo /mnt/sysmod/glue/scripts/sirius-isp dma-binned   # 2016×1512 合并模式 4 帧
 ```
 
-正常应看到 `phase=complete result=0`，`opened` 和 `closed` 相同，实拍的 `dma_frames` 应分别为 1 和 4。若驱动不可用，检查 `modinfo sirius_icp`、`/sys/bus/platform/devices/ac10000.icp/report` 和 `dmesg`。若固件缺失，检查 `systemctl status run-sirius-isp-vendor.automount run-sirius-isp-vendor.mount` 和 `/dev/disk/by-partlabel/vendor`。
+正常应看到 `phase=complete result=0`，`opened` 和 `closed` 相同，实拍的 `dma_frames` 应分别为 1 和 4。若驱动不可用，检查 `modinfo sirius_icp`、`/sys/bus/platform/devices/ac10000.icp/report` 和 `dmesg`。若固件缺失，检查 `findmnt /mnt/sirius-vendor` 和 `/dev/disk/by-partlabel/vendor`。
 
 ### 固件加载
 
-镜像只带 `/lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf` 的软链接。访问时 systemd 把 vendor 以 `ro,noload,nodev,nosuid,noexec` 挂到 `/run/sirius/isp/vendor`，空闲 60 秒后尝试卸载。驱动用 Linux 固件接口读取 `firmware/CAMERA_ICP.elf`，由 A5 执行。构建和运行均无需 Android SDK 或 Bionic。开机无需启动相机或加载 A5 固件。可用 `modinfo -F intree sirius_icp` 检查树内模块标记，预期输出 `Y`。
+镜像只带 `/lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf` 的软链接。initrd 将 vendor 以 `ro,noload,nodev,nosuid,noexec` 挂到 `/mnt/sirius-vendor`，供 GPU、音频、IPA 与 ISP 共用，运行期间保持挂载。驱动用 Linux 固件接口读取 `firmware/CAMERA_ICP.elf`，由 A5 执行。构建和运行均无需 Android SDK 或 Bionic。开机无需启动相机或加载 A5 固件。可用 `modinfo -F intree sirius_icp` 检查树内模块标记，预期输出 `Y`。
 
 ### 数据路径和限制
 

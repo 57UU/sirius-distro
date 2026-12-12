@@ -373,14 +373,27 @@ for m in hci_uart btqca ath10k_snoc qcom_smb2_tcpm; do
 done
 
 section "固件"
+check "原厂 vendor 分区只读挂载" sh -c 'findmnt -nr -o OPTIONS -M /mnt/sirius-vendor | grep -Eq "(^|,)ro(,|$)"'
+check "原厂 vendor 固件链接可解析" sh -c '
+    test -L /lib/firmware/qcom/sdm710/pyxis/ipa_fws.mbn &&
+    test -L /lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf &&
+    missing=$(find /lib/firmware/ -type l -lname "/mnt/sirius-vendor/*" ! -exec test -s {} \; -print -quit) &&
+    test -z "$missing"'
 for f in ath10k/WCN3990/hw1.0/firmware-5.bin \
          ath10k/WCN3990/hw1.0/board.bin \
          ath10k/WCN3990/hw1.0/wlanmdsp.mbn \
+         qcom/a630_sqe.fw qcom/a630_gmu.bin qcom/sdm710/pyxis/a615_zap.mbn \
+         qcom/sdm710/pyxis/wlan_pd.jsn qcom/sdm710/pyxis/Global_cal.acdb \
          qca/crbtfw21.tlv qca/crnv21.bin \
-         st_fts_v521.ftb tas2557_uCDSP.bin ti/tas2557/tas2557_cal.bin \
+         st_fts_v521.ftb tas2557_uCDSP.bin \
          regulatory.db regulatory.db.p7s; do
     check "firmware/$f" test -s "/lib/firmware/$f"
 done
+if [ -s /run/sirius-glue/tas2557_cal.bin ]; then
+    check "TAS2557 本机校准" test /lib/firmware/ti/tas2557/tas2557_cal.bin -ef /run/sirius-glue/tas2557_cal.bin
+else
+    skip "TAS2557 本机校准" "缺少可选的出厂校准，使用功放默认参数"
+fi
 if [ -n "$(ls -A /lib/firmware/qcom/sdm710/pyxis/adsp 2>/dev/null)" ]; then
     pass "ADSP 固件目录非空"
 else

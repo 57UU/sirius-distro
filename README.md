@@ -5,7 +5,7 @@
 
 ```text
 boot/       U-Boot 启动镜像（uboot/sirius-build.sh 打包）以及initrd源码
-firmware/   设备固件
+firmware/   需随镜像分发的少量固件及原厂分区映射说明
 rootfs/     rootfs 烘焙：overlay（开机会拷进 / 的文件）+ 构建脚本
 src/        自研源码、第三方源码获取说明
 orbital/    上游仪表盘（获取说明，用于server系统的简易管理GUI）
@@ -17,6 +17,8 @@ docs/       相关文档以及一些修复经验
 
 # 刷机指南
 从正式 Release 下载 `boot.img`、`kernel.tar.xz` 和 rootfs 镜像（`debian-xxx`）。
+**请保留兼容 MIUI V12.5.1.0 的原厂 `vendor`、`modem`、`dsp` 和本机 `persist` 分区。** 启动时需要从这些分区读取 GPU、音频、网络、相机固件及校准数据。详见[固件来源](firmware/README.md)。
+
 解锁 bootloader 并进入 Fastboot 模式。
 
 ## step1: 刷写 U-Boot（boot 分区）
@@ -151,7 +153,7 @@ charging / battery profile / SMB1355: see `docs/CHARGING.md`.
 ```bash
 ./build.sh initrd        # initramfs  -> workspace/build/initrd.cpio.gz
 ./build.sh boot          # U-Boot     -> build/boot.img
-./build.sh kernel        # 生成 build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz（需先 initrd）
+./build.sh kernel        # 生成 build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz
 ./build.sh vaapi         # 可选重编 Venus 用户态驱动 -> build/vaapi/，更新预编译件见 glue/vaapi/README.md
 ./build.sh ffmpeg        # 可选的独立 FFmpeg 和 ffprobe，源码包与依赖见 src/ffmpeg/README.md
 ./build.sh rootfs-gnome  # GNOME rootfs -> build/debian-trixie-sirius-gnome-<日期时间>.simg
@@ -205,4 +207,4 @@ initrd userspace: busybox
   - `kernel/linux-sirius/`（GPL-2.0）、`uboot/`（GPL-2.0+）、`orbital/orbital-src/`、`boot/initrd/` 等子项目及第三方源码均保留并遵循其原有的开源许可证。
   - `boot/` 与 `glue/bin/`、`glue/lib/` 中包含的第三方预编译二进制/运行库（以及 Release 镜像中的 Debian rootfs 软件包）各自受其上游许可证（如 GPL/LGPL/BSD 等）约束；对应源码可通过本仓库 submodules 或上文 Acknowledgements 中的上游仓库获取。
 - **设备固件（`firmware/`）**：  
-  高通 / 小米设备专有固件二进制文件归原版权方所有，不适用 MIT 协议，仅作为设备驱动运行所需的固件随系统分发。
+  设备专有固件归原版权方所有。多数固件由手机原厂分区只读提供，保留在镜像中的文件及原因见[固件清单](firmware/README.md)。

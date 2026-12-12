@@ -17,7 +17,7 @@ cleanup() {
     if [ "$mounted" = 1 ]; then
         umount "$STATE/persist" || log "cannot unmount read-only persist"
     fi
-    rm -f "$STATE/links.new" "$DROP.tmp" "$STATE/legacy-wlan0.link"
+    rm -f "$STATE/links.new" "$DROP.tmp" "$STATE/legacy-wlan0.link" "$STATE/tas2557_cal.bin.tmp"
 }
 trap cleanup EXIT
 
@@ -105,6 +105,21 @@ if [ -z "$persist" ]; then
         fi
     done
 fi
+# The speaker calibration belongs to this handset. Make it available before
+# udev probes TAS2557, without keeping the entire persist partition mounted.
+cal=$STATE/tas2557_cal.bin
+if [ -n "$persist" ] && [ -f "$persist/audio/tas2557_cal.bin" ] &&
+    [ ! -L "$persist/audio/tas2557_cal.bin" ] && [ -s "$persist/audio/tas2557_cal.bin" ]; then
+    if install -m 0600 "$persist/audio/tas2557_cal.bin" "$cal.tmp"; then
+        mv -f "$cal.tmp" "$cal"
+    else
+        log "could not stage optional TAS2557 calibration"
+    fi
+else
+    rm -f "$cal"
+    log "no factory TAS2557 calibration, using amplifier defaults"
+fi
+
 hex=
 if [ -n "$persist" ] && [ -f "$persist/wlan_mac.bin" ]; then
     hex=$(awk -F= '$1 == "wlan0" {gsub(/\r/, "", $2); print $2; exit}' "$persist/wlan_mac.bin")

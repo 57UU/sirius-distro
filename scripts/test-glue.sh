@@ -32,16 +32,15 @@ bash "$GENMAN" "$FIX" "$FIX/manifest" >/dev/null
 check "manifest generated" test -s "$FIX/manifest"
 check "camera CLI present" test -x "$FIX/scripts/sirius-isp"
 check "camera CLI usage without camera access" "$FIX/scripts/sirius-isp" --help
-check "camera vendor automount" grep -Fxq 'wants local-fs.target run-sirius-isp-vendor.automount' "$FIX/manifest"
-check "camera firmware mount is read-only" grep -Fxq 'Options=ro,noload,nodev,nosuid,noexec' "$FIX/units/run-sirius-isp-vendor.mount"
-check "camera vendor mount is demand-only" test -z "$(grep '^wants .* run-sirius-isp-vendor.mount$' "$FIX/manifest" || :)"
+check "no duplicate ISP vendor mount" test -z "$(grep 'sirius-isp-vendor' "$FIX/manifest" || :)"
 
 # ---- 1. happy path: every manifest record turns into the expected symlink ---
 OUT=$TMP/out1
 RUN=$TMP/run1
 ETC=$TMP/etc
 PERSIST=$TMP/persist
-mkdir -p "$OUT" "$RUN" "$ETC/systemd/network" "$PERSIST"
+mkdir -p "$OUT" "$RUN" "$ETC/systemd/network" "$PERSIST/audio"
+printf 'this handset\n' > "$PERSIST/audio/tas2557_cal.bin"
 printf 'wlan0=025755085e10\n' > "$PERSIST/wlan_mac.bin"
 LEGACY=$ETC/systemd/network/10-wlan0.link
 DROP=$RUN/systemd/network/10-wlan0.link.d/50-factory-mac.conf
@@ -56,6 +55,12 @@ SIRIUS_GLUE_ROOT=$FIX SIRIUS_GLUE_RUN_ROOT=$RUN \
 check "generator exit 0 on valid manifest" test -d "$OUT"
 check "generator writes no runtime config" test -z "$(find "$RUN" -mindepth 1 -print -quit)"
 setup_runtime
+CAL=$RUN/sirius-glue/tas2557_cal.bin
+check "speaker calibration from persist" grep -qx 'this handset' "$CAL"
+check "speaker calibration is private" test "$(stat -c %a "$CAL")" = 600
+rm "$PERSIST/audio/tas2557_cal.bin"
+setup_runtime
+check "missing calibration clears stale copy" test ! -e "$CAL"
 check "factory MAC drop-in" grep -qx 'MACAddress=02:57:55:08:5e:10' "$DROP"
 check "factory MAC disables generated MAC policy" grep -qx 'MACAddressPolicy=none' "$DROP"
 check "drop-in contains no Match override" test "$(grep -c '^\[Match\]' "$DROP" || true)" = 0

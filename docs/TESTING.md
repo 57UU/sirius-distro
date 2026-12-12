@@ -26,7 +26,7 @@ QRTR modem 和 uim-watch 就绪（最多 120s）。已就绪时零等待，避�
 - **glue 服务**：常驻 unit active、oneshot `Result=success`、timer active、
   主守护进程确实从 `/mnt/sysmod/glue/bin` 运行
 - **运行时配置**：`sirius-glue-setup` 执行结果、udev/modules-load/tmpfiles/network 软链、工厂 WiFi MAC drop-in（没有工厂数据或存在用户主 `.link` 时 SKIP）、`/dev/qrtr0`、ALSA UCM
-- **模块/固件**：WiFi/BT/rmtfs 模块，ath10k/qca/touch/tas2557/regdb 固件，ADSP 目录
+- **模块/固件** 覆盖 WiFi、蓝牙、rmtfs、GPU、触屏、音频与管制数据库，检查原厂 vendor 的只读挂载与固件软链接。缺少可选的 TAS2557 本机校准时记为 SKIP。
 - **传感器（SSC）**：`sirius-sensors`、runtime 树、加速度计（三轴合加速度≈9.8，不受摆放方向影响）、磁力计、指南针
 - **音频/显示/输入/相机**：server 版 logind 的实际电源键短按策略为 ignore（交给 Orbital）、声卡、PipeWire sink、DSI connected、触摸/按键软链、CAMSS 的 `msm_vfe0_video0` 采集节点
 - **离线 ISP** 通过 `sirius-isp dma` 处理 4 张 640×480 合成图，逐样本检查 P010、帧顺序和 Unix socket 跨进程传递的 DMA-BUF。还会核对驱动的完成状态、硬件帧数和会话关闭情况。相机或 ISP 正被使用时记为 SKIP。缺少驱动或原厂固件、处理失败、回执异常或超时记为 FAIL。

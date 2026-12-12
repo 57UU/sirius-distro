@@ -47,6 +47,18 @@ bind_sysmod() {
         fi
     fi
     if [ -d "$_root/mnt/sysmod/lib/firmware" ]; then
+        # IPA, GPU, audio and the camera use the same factory filesystem.
+        # udev may probe these devices as soon as the new root is active.
+        if [ -L "$_root/mnt/sysmod/lib/firmware/qcom/sdm710/pyxis/ipa_fws.mbn" ]; then
+            _vendor_part="$(get_cmdline_param vendor_part)"
+            _vendor_dev="/dev/${_vendor_part:-mmcblk0p80}"
+            mkdir -p "$_root/mnt/sirius-vendor"
+            if mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$_vendor_dev" "$_root/mnt/sirius-vendor"; then
+                echo "sysmod: mounted factory vendor firmware from $_vendor_dev" > /dev/kmsg
+            else
+                echo "sysmod: factory vendor firmware unavailable on $_vendor_dev" > /dev/kmsg
+            fi
+        fi
         if [ -L "$_root/mnt/sysmod/lib/firmware/qcom/sdm710/pyxis/modem.mbn" ]; then
             _modem_part="$(get_cmdline_param modem_part)"
             _modem_dev="/dev/${_modem_part:-mmcblk0p76}"

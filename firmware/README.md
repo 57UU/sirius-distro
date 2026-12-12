@@ -1,28 +1,36 @@
-# firmware canonical store (2026-09-15整理)
+# Sirius 固件来源
 
-旧目录 firmware-out/ 保留不动(兼容历史路径),以后新文件放这里。
+保留小米 8 SE 原厂 `vendor`、`modem`、`dsp` 和 `persist` 分区。参考版本为 MIUI V12.5.1.0.QEBCNXM。构建机无需 Android 镜像，也无需连接手机。打包清单在 [kernel/build-kernel-img.py](../kernel/build-kernel-img.py)，[initrd](../boot/initrd/initramfs/init) 在切换根文件系统前挂载原厂分区，驱动仍按原有 `/lib/firmware/` 路径读文件。
 
-基带、ADSP、CDSP、Venus、`qdsp6m.qdb`、`wlanmdsp.mbn`、`modem_pr/` 和 Wi-Fi 校准 `bdf_e2.bin` 由 initrd 从原厂 `modem` 分区的 `image/` 只读提供；ADSP 用户态库（原 `dsp-adsp/` 的 36 个文件）由 initrd 从原厂 `dsp` 分区（`mmcblk0p65`）只读挂载到 `/mnt/sirius-dsp/adsp/` 提供。设备树继续使用 `/lib/firmware/qcom/sdm710/pyxis/` 下的 `.mbn` 名字，镜像中的链接将其映射到对应的 `.mdt`、`.bXX` 和 `/mnt/sirius-dsp/adsp/`，`ath10k/WCN3990/hw1.0/board.bin` 软链到 `/mnt/sirius-modem/image/bdf_e2.bin`。设备端需要保留与原厂 V12.5.1.0 兼容的 `modem` 与 `dsp` 固件。
+## 设备端来源
 
-| 目录 | 内容 | 手机目标路径 | 来源 |
-|---|---|---|---|
-| touch/st_fts_v521.ftb | 触屏固件 97K | initramfs /lib/firmware/st_fts_v521.ftb (调试用);rootfs同名亦可 | vendor 4.9树 firmware/转制,见HANDOFF第2节 |
-| gpu/a615_zap.mbn | GPU zap 14K, sha256 207b07c4... | /lib/firmware/qcom/sdm710/pyxis/a615_zap.mbn (rootfs,已装机验证GPU init成功) | ellyq/firmware-mainline-pyxis f2e4f88 dsp_fw/a615_zap.mbn |
-| gpu/a630_sqe.fw | GPU SQE 34K, md5 9f2540d7... | /lib/firmware/qcom/a630_sqe.fw (Adreno 616 必需,server/gnome通用) | Debian trixie firmware-qcom-soc 20250410-2 (gnome树实测GPU正常) |
-| gpu/a630_gmu.bin | GPU GMU 32K, md5 ab20135f... | /lib/firmware/qcom/a630_gmu.bin (Adreno 616 必需,server/gnome通用) | 同上 |
-| ipa-sirius/ipa_fws.mbn + ipa_fws.b00-b04 | IPA数据通道固件 26K (mbn由mdt改名,md5 4f3c8cac) | /lib/firmware/qcom/sdm710/pyxis/ipa_fws.{mbn,b00-b04} (DT firmware-name点名,已装机验证setup completed + rmnet_ipa0出现) | stock vendor.img firmware/原样 (V12.5.1.0),qcm6490版-22不兼容 |
-| cdsp-sirius/cdspr.jsn | CDSP 进程域描述 | /lib/firmware/qcom/sdm710/pyxis/cdspr.jsn | 原厂 `modem` 分区 |
-| pyxis-dsp/ | adsp/cdsp/venus/ipa/mba/modem/qdsp6m/wlanmdsp | 待定,先别装(仅GPU已验证) | 同上pyxis包,供音频/视频/modem立项用 |
-| ath10k/board-2.bin.pyxis | pyxis校准BDF 26K | 暂不装!上游注释说装了WiFi崩 | 同上pyxis包calib_data,仅参考 |
+| 来源 | 挂载位置 | 取用内容 |
+|---|---|---|
+| vendor，默认 mmcblk0p80 | `/mnt/sirius-vendor` | 40 个链接。ICP、Adreno GMU 和 ZAP、IPA、TAS2557 功放、ACDB 和 21 个 RFSA 文件 |
+| modem，默认 mmcblk0p76 | `/mnt/sirius-modem/image` | 88 个链接。基带、ADSP、CDSP、Venus、WLAN、Wi-Fi 板级配置、进程域描述及配套文件 |
+| dsp，默认 mmcblk0p65 | `/mnt/sirius-dsp/adsp` | 36 个 ADSP 库和程序 |
+| persist，默认 mmcblk0p68 | 只读临时挂载 | `sirius-glue-setup` 将本机的 `audio/tas2557_cal.bin` 暂存到 `/run/sirius-glue/`，只允许 root 读取。未校准的设备使用驱动默认参数 |
 
-校验：暂无集中清单（MANIFEST.sha256 已删除），今后固件增减直接改本表。
-| ath10k/firmware-5.bin.WCN3990 | WCN3990主固件索引 60B, md5 d16e3444... | /lib/firmware/ath10k/WCN3990/hw1.0/firmware-5.bin (缺它则ath10k_snoc bind后无wlan0；`board.bin` 软链至 `/mnt/sirius-modem/image/bdf_e2.bin`) | Debian trixie firmware-atheros 20250410-2 |
-| ath10k/wlanmdsp.mbn.WCN3990 | WCN3990主固件 3.7M, md5 259b4f9e... | /lib/firmware/ath10k/WCN3990/hw1.0/wlanmdsp.mbn | 同上 |
-| qca/crnv21.bin.sirius | QCA BT NVM 4587B，tag2烤BD 02:57:55:08:5E:02，md5 3947c734... | /lib/firmware/qca/crnv21.bin（此前rm掉，缺省地址5A:AD且mgmt写不上；此NVM开机即带地址） | linux-firmware原版crnv21改tag2字节 |
-| acdb/Forte_Global_cal.acdb | 音频全局校准 26K | /lib/firmware/qcom/sdm710/pyxis/Global_cal.acdb (DT qcom,acdb-name 指定, q6core必需) | stock vendor V11.0.1.0 / AndroidBlobs sirius-user-9-9.8.22 |
-| acdb/Forte/ | 原厂ACDB全套 (7个 `.acdb`，含Speaker/Handset/Headset) | /lib/firmware/qcom/sdm710/sirius/ (预留) | stock vendor etc/acdbdata/Forte/ 原样 |
-| acdb/adsp_avs_config.acdb | AVS配置 700B | /lib/firmware/qcom/sdm710/pyxis/adsp/adsp_avs_config.acdb | stock vendor etc/acdbdata/ 原样 |
-| rfsa-adsp/ | stock rfsa sensor/BT音频 23文件 | /lib/firmware/qcom/sdm710/pyxis/adsp/ (与 `/mnt/sirius-dsp/adsp/` 36个软链联合装机共60文件) | vendor/lib/rfsa/adsp/ 原样 |
-| tas2557/tas2557_uCDSP.bin | 功放DSP固件 23K (PPC SmartAmp) | /lib/firmware/tas2557_uCDSP.bin (缺则enable失败) | stock vendor V12.5.1.0 aac/goer版md5相同 |
-| tas2557/tas2557_cal.bin.sirius | 本机喇叭出厂校准 442B (AAC, Re=6.69) | /lib/firmware/ti/tas2557/tas2557_cal.bin (可选) | 手机persist分区audio/原样 |
-| tas2557/tas2557_cal.txt.sirius + tas2557_chk.txt.sirius | 出厂校准报告 (F0=875.43/Q=1.49) | 参考不装机 | 同上persist原样 |
+前三个分区保持只读挂载。内核参数 `vendor_part=`、`modem_part=`、`dsp_part=` 和 `persist_part=` 可覆盖设备名。vendor 使用 `ro,noload,nodev,nosuid,noexec`。功放校准、蓝牙地址和 Wi-Fi 地址按设备读取，禁止向原厂分区写入固件。
+
+### 路径映射
+
+- `qcom/sdm710/pyxis/a615_zap.mbn` 指向 vendor 的完整 `firmware/a615_zap.elf`。IPA 使用 `firmware/ipa_fws.mdt` 和配套的 `.b00` 至 `.b04`。
+- `qcom/a630_gmu.bin`、`qcom/sdm710/sirius/CAMERA_ICP.elf` 和 `tas2557_uCDSP.bin` 分别对应 vendor 的 `firmware/a630_gmu.bin`、`firmware/CAMERA_ICP.elf` 和 `firmware/tas2557_uCDSP_aac.bin`。
+- `qcom/sdm710/sirius/Forte_*.acdb` 与 `qcom/sdm710/pyxis/Global_cal.acdb` 来自 `etc/acdbdata/Forte/`。保留两个全局校准入口。ADSP 的 AVS 配置来自 `etc/acdbdata/adsp_avs_config.acdb`，RFSA 文件来自 `lib/rfsa/adsp/`。
+- `ath10k/WCN3990/hw1.0/` 和 `qcom/sdm710/pyxis/` 的 `wlanmdsp.mbn` 共用原厂 modem 文件。进程域文件 `wlan_pd.jsn`、`modem_root_pd.jsn` 和 `cdsp_root_pd.jsn` 分别映射到 `modemuw.jsn`、`modemr.jsn` 和 `cdspr.jsn`。
+
+## 镜像仍携带的文件
+
+| 文件 | 保留原因 |
+|---|---|
+| `gpu/a630_sqe.fw` | MIUI 版本为 0x187，未满足主线 Adreno 的版本检查。保留 Debian firmware-qcom-soc 的 0x207 |
+| `ath10k/firmware-5.bin.WCN3990` | Linux ath10k 的 60 字节功能索引 |
+| `qca/ubuntu25-crbtfw21.tlv`、`qca/crnv21.bin.sirius` | WCN3990 蓝牙补丁及初始化数据。initrd 需要可独立修改的 NVM 副本来应用本机地址 |
+| `touch/st_fts_v521.ftb` | Linux 触控驱动所需的固件。原厂 vendor 只有产测参数表 |
+| `rfsa-adsp/libSuperSensor_skel.so`、`rfsa-adsp/nuance.scd` | 旧版 Sirius RFSA 兼容文件，当前三个原厂固件分区没有同名文件，保留现有 ADSP 搜索路径 |
+| `regdb/regulatory.db`、`regdb/regulatory.db.p7s` | Linux 无线管制数据库与签名，见 [regdb](regdb/README.md) |
+
+## 维护与排查
+
+在仓库根运行 `./build.sh initrd` 和 `./build.sh kernel`。手机升级后用 `findmnt /mnt/sirius-vendor`、`sudo /mnt/sysmod/glue/scripts/sirius-test` 检查挂载与固件。缺失时先看 `sudo dmesg | grep -E 'sysmod:|firmware'`。不要将本机校准或原厂分区文件复制回仓库。
