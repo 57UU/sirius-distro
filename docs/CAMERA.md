@@ -214,6 +214,8 @@ ISP 固件由 `/lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf` 软链接提供�
 
 处理上一张照片时，采集端继续测光和跟踪焦点，保留最近一组完整的 RAW。每张输出只合并同一曝光和镜头位置下连续的三帧。曝光改变、镜头移动或帧序号不连续时会清空旧帧。每路使用八个采集缓冲区，成像和准备下一张各占最多三个，至少两个留给 CAMSS。
 
+如果 `Photo` 等待成片时连续 1 秒收不到 RAW 帧，libcamera 会自动重启采集，丢弃中断前未合成的帧，继续处理当前请求。每个请求最多重试一次，原有的 4 秒等待期限不变。正常测光、对焦期间只要还有 RAW 帧返回，就不会触发重启。可用 `journalctl --user -b -u pipewire -g 'Sirius Photo: no RAW frames'` 查看恢复记录。
+
 ### GPU 和 BPS 的生命周期
 
 - `Photo` 首次成像时创建 [Vulkan 计算管线](../src/libcamera/src/libcamera/pipeline/simple/sirius/gpu.cpp)，通过 DMA-BUF 与 CAMSS 和 BPS 交换图像。[RAW10 着色器](../src/libcamera/src/libcamera/pipeline/simple/sirius/raw.comp)做三帧合成、线性化、黑电平、镜头阴影和白平衡。[RGBA 着色器](../src/libcamera/src/libcamera/pipeline/simple/sirius/rgba.comp)处理 BPS 输出的 P010，执行 Gamma、色度下采样和方向补偿。两个计算阶段都等待 GPU 完成才转交缓冲区。无法使用 Adreno 或导入缓冲区时，本次流自动改用 CPU 分块处理。
