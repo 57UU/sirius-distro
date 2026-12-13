@@ -1,0 +1,10 @@
+# UPower reads the preset from the battery's udev properties, even on
+# devices without a DMI modalias. Only advertise writable PM660 thresholds.
+ACTION=="remove", GOTO="sirius_battery_end"
+SUBSYSTEM!="power_supply", GOTO="sirius_battery_end"
+KERNEL!="qcom-battery", GOTO="sirius_battery_end"
+TEST!="charge_control_start_threshold", GOTO="sirius_battery_end"
+TEST!="charge_control_end_threshold", GOTO="sirius_battery_end"
+ENV{CHARGE_LIMIT}="75,80"
+TEST=="/etc/sirius/charge-limit.upower", IMPORT{file}="/etc/sirius/charge-limit.upower"
+LABEL="sirius_battery_end"

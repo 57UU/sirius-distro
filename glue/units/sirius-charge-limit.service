@@ -1,11 +1,11 @@
 [Unit]
-Description=Apply saved Sirius charge thresholds
+Description=Restore saved Sirius charge thresholds or migrate them to UPower
 ConditionPathExists=/etc/sirius/charge-limit.json
 After=systemd-modules-load.service systemd-udev-trigger.service
 
 [Service]
 Type=oneshot
-# The initial power_supply add event can precede a readable fuel gauge.
-ExecStartPre=/usr/bin/udevadm wait --timeout=15 /sys/class/power_supply/pm660-charger
+# Wait for the battery's udev preset before asking UPower to enumerate it.
+ExecStartPre=/usr/bin/udevadm wait --timeout=15 /sys/class/power_supply/pm660-charger /sys/class/power_supply/qcom-battery
 ExecStart=/mnt/sysmod/glue/scripts/sirius-charge-limit apply
-TimeoutStartSec=20
+TimeoutStartSec=45

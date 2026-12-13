@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -13,6 +14,10 @@ import tempfile
 POWER = Path("/sys/class/power_supply")
 CHARGER = POWER / "pm660-charger"
 CONFIG = Path("/etc/sirius/charge-limit.json")
+UPOWER_SERVICE = Path("/usr/share/dbus-1/system-services/org.freedesktop.UPower.service")
+UPOWER_DEVICE = ("org.freedesktop.UPower", "/org/freedesktop/UPower/devices/battery_qcom_battery",
+                 "org.freedesktop.UPower.Device")
+UPOWER_DEFAULT = (75, 80)
 LOCK = Path("/run/sirius-charge-limit.lock")
 START = "charge_control_start_threshold"
 END = "charge_control_end_threshold"
@@ -39,22 +44,63 @@ def load_config():
     return thresholds(config["start"], config["end"])
 
 
-def save_config(pair):
-    if pair == OFF:
-        CONFIG.unlink(missing_ok=True)
+def save_file(path, text):
+    if text is None:
+        path.unlink(missing_ok=True)
         return
-    CONFIG.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", dir=CONFIG.parent, delete=False) as f:
+    path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as f:
         tmp = Path(f.name)
         try:
-            json.dump(dict(zip(("start", "end"), pair)), f)
-            f.write("\n")
+            f.write(text)
             f.flush()
             os.fchmod(f.fileno(), 0o644)
             os.fsync(f.fileno())
-            tmp.replace(CONFIG)
+            tmp.replace(path)
         finally:
             tmp.unlink(missing_ok=True)
+
+
+def save_config(pair):
+    save_file(CONFIG, None if pair == OFF else json.dumps(dict(zip(("start", "end"), pair))) + "\n")
+
+
+def run(*args):
+    try:
+        return subprocess.run(args, check=True, capture_output=True, text=True,
+                              timeout=15).stdout.strip()
+    except subprocess.CalledProcessError as exc:
+        raise OSError(exc.stderr.strip() or f"{args[0]} failed") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise OSError(f"{args[0]} timed out") from exc
+
+
+def upower_state():
+    if not UPOWER_SERVICE.exists() or not (POWER / "qcom-battery" / END).exists():
+        return None
+    values = run("busctl", "--system", "get-property", *UPOWER_DEVICE,
+                 "ChargeThresholdSupported", "ChargeThresholdEnabled",
+                 "ChargeStartThreshold", "ChargeEndThreshold").splitlines()
+    if len(values) != 4 or values[0] != "b true":
+        return None
+    return (int(values[2].split()[1]), int(values[3].split()[1])), values[1] == "b true"
+
+
+def upower_toggle(enabled):
+    run("busctl", "--system", "call", *UPOWER_DEVICE, "EnableChargeThreshold", "b",
+        "true" if enabled else "false")
+
+
+def reload_preset(pair):
+    # UPower 1.90.9 caches CHARGE_LIMIT when it enumerates the battery.
+    # Only a change of the preset itself requires a fresh enumeration.
+    text = None if pair == UPOWER_DEFAULT else f"CHARGE_LIMIT={pair[0]},{pair[1]}\n"
+    save_file(CONFIG.with_suffix(".upower"), text)
+    run("udevadm", "trigger", "--settle", "--action=change", str(POWER / "qcom-battery"))
+    run("systemctl", "restart", "upower.service")
+    state = upower_state()
+    if state is None or state[0] != pair:
+        raise OSError("UPower 未加载新的充电阈值")
 
 
 def current():
@@ -72,14 +118,42 @@ def write_pair(pair):
         raise OSError("驱动返回的阈值与请求不一致")
 
 
-def apply(pair, save):
+def set_native(preset, enabled, reload):
+    # UPower writes the start threshold first, including on daemon startup.
+    # Disable before restoring the default preset from a lower custom range.
+    if not enabled:
+        upower_toggle(False)
+    elif preset[0] >= current()[1]:
+        write_pair(preset)
+    if reload:
+        reload_preset(preset)
+    if enabled:
+        upower_toggle(True)
+    if current() != (preset if enabled else OFF):
+        raise OSError("UPower 设置与硬件阈值不一致")
+
+
+def apply(pair, save, native=None):
     old = current()
+    preset = UPOWER_DEFAULT if pair == OFF else pair
+    changing = native is not None and native[0] != preset
     try:
-        write_pair(pair)
-        if save:
-            save_config(pair)
+        if native is None:
+            write_pair(pair)
+            if save:
+                save_config(pair)
+            return
+
+        set_native(preset, pair != OFF, changing)
+        # Migrate the old CLI file only after a successful native write.
+        # UPower is now the sole owner of the persistent on/off switch.
+        CONFIG.unlink(missing_ok=True)
     except OSError:
-        write_pair(old)
+        try:
+            if native is not None:
+                set_native(*native, changing)
+        finally:
+            write_pair(old)
         raise
 
 
@@ -124,10 +198,14 @@ def main():
     with LOCK.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.command == "apply":
-            apply(load_config(), False)
+            native = upower_state()
+            if native is not None and not CONFIG.exists():
+                apply(native[0] if native[1] else OFF, False)
+            else:
+                apply(load_config(), False, native)
             return
         pair = thresholds(args.start, args.end) if args.command == "set" else OFF
-        apply(pair, not args.temporary)
+        apply(pair, not args.temporary, None if args.temporary else upower_state())
     message = "已关闭充电上限" if pair == OFF else f"{pair[1]}% 停充，{pair[0]}% 恢复"
     if args.temporary:
         print(f"{message}（临时生效）")

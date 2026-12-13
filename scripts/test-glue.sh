@@ -150,7 +150,13 @@ check "charge limit restore enabled at boot" test -L "$OUT/multi-user.target.wan
 check "skip restore without saved thresholds" grep -Fxq \
     'ConditionPathExists=/etc/sirius/charge-limit.json' "$OUT/sirius-charge-limit.service"
 check "wait for charger without polling daemon" grep -Fxq \
-    'ExecStartPre=/usr/bin/udevadm wait --timeout=15 /sys/class/power_supply/pm660-charger' "$OUT/sirius-charge-limit.service"
+    'ExecStartPre=/usr/bin/udevadm wait --timeout=15 /sys/class/power_supply/pm660-charger /sys/class/power_supply/qcom-battery' "$OUT/sirius-charge-limit.service"
+check "UPower defaults to 75/80 on the battery" grep -Fxq 'ENV{CHARGE_LIMIT}="75,80"' \
+    "$RUN/udev/rules.d/70-sirius-battery.rules"
+check "UPower preset limited to qcom-battery" grep -Fq 'KERNEL!="qcom-battery"' \
+    "$RUN/udev/rules.d/70-sirius-battery.rules"
+check "UPower custom preset" grep -Fq 'IMPORT{file}="/etc/sirius/charge-limit.upower"' \
+    "$RUN/udev/rules.d/70-sirius-battery.rules"
 check "restore thresholds with glue CLI" grep -Fxq \
     'ExecStart=/mnt/sysmod/glue/scripts/sirius-charge-limit apply' "$OUT/sirius-charge-limit.service"
 check "charge limit CLI link" grep -Fxq \

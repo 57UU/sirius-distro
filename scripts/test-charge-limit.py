@@ -37,6 +37,7 @@ class ChargeLimitTests(unittest.TestCase):
             (self.charger / name).write_text(value)
         self.enterContext(patch.multiple(limit, POWER=self.root, CHARGER=self.charger,
                                        CONFIG=self.root / "etc/charge-limit.json",
+                                       UPOWER_SERVICE=self.root / "upower.service",
                                        LOCK=self.root / "lock"))
 
     def cli(self, *args, uid=0):
@@ -151,6 +152,91 @@ int main(void) {
         self.assertEqual(data, dict(start=75, end=80, active=True, enabled=True,
                                     online=True, capacity=85, status="Not charging"))
         self.assertIn("已按上限暂停", self.cli(uid=1000))
+
+    def mock_desktop(self):
+        limit.UPOWER_SERVICE.touch()
+        battery = self.root / "qcom-battery"
+        for name in (limit.START, limit.END):
+            (battery / name).symlink_to(self.charger / name)
+        self.preset = (75, 80)
+        self.enabled = False
+        self.restarts = 0
+
+        def run(*args):
+            if args[:3] == ("busctl", "--system", "get-property"):
+                return (f"b true\nb {str(self.enabled).lower()}\n"
+                        f"u {self.preset[0]}\nu {self.preset[1]}")
+            if args[:3] == ("busctl", "--system", "call"):
+                self.assertEqual(args[-3:-1], ("EnableChargeThreshold", "b"))
+                self.enabled = args[-1] == "true"
+                start, end = self.preset if self.enabled else limit.OFF
+                # The native daemon always writes the start threshold first.
+                self.assertLess(start, limit.current()[1])
+                (battery / limit.START).write_text(str(start))
+                (battery / limit.END).write_text(str(end))
+            elif args[0] == "udevadm":
+                self.assertEqual(args[-1], str(battery))
+            elif args == ("systemctl", "restart", "upower.service"):
+                self.restarts += 1
+                path = limit.CONFIG.with_suffix(".upower")
+                text = path.read_text() if path.exists() else "CHARGE_LIMIT=75,80"
+                self.preset = tuple(map(int, text.removeprefix("CHARGE_LIMIT=").split(",")))
+                if self.enabled:
+                    limit.upower_toggle(True)
+            else:
+                self.fail(args)
+
+        self.enterContext(patch.object(limit, "run", run))
+
+    def test_native_switch_and_temporary_override(self):
+        self.mock_desktop()
+        self.cli("set", "80")
+        self.assertTrue(self.enabled)
+        self.assertFalse(limit.CONFIG.exists())
+        self.assertEqual(limit.current(), (75, 80))
+        self.cli("off", "--temporary")
+        self.assertTrue(self.enabled)
+        self.assertEqual(limit.current(), limit.OFF)
+        self.cli("apply")
+        self.assertEqual(limit.current(), (75, 80))
+        self.cli("off")
+        self.assertFalse(self.enabled)
+        self.assertEqual(limit.current(), limit.OFF)
+        self.assertEqual(self.restarts, 0)
+
+    def test_native_custom_preset_and_migration(self):
+        self.cli("set", "60", "--start", "55")
+        self.mock_desktop()
+        self.cli("apply")
+        self.assertTrue(self.enabled)
+        self.assertFalse(limit.CONFIG.exists())
+        self.assertEqual(self.preset, (55, 60))
+        self.cli("set", "90")
+        self.assertEqual(self.preset, (85, 90))
+        self.assertEqual(limit.current(), (85, 90))
+        limit.upower_toggle(False)  # GNOME selects full charging.
+        self.cli("apply")
+        self.assertEqual(limit.current(), limit.OFF)
+        self.cli("off")
+        self.assertFalse(limit.CONFIG.with_suffix(".upower").exists())
+        self.assertEqual(self.preset, (75, 80))
+
+    def test_native_write_error_keeps_legacy_config(self):
+        self.cli("set", "80")
+        self.mock_desktop()
+        with patch.object(limit, "upower_toggle", side_effect=OSError("denied")), \
+                self.assertRaises(OSError):
+            self.cli("apply")
+        self.assertEqual(limit.load_config(), (75, 80))
+        self.assertEqual(limit.current(), (75, 80))
+
+    def test_disable_low_preset_before_resetting_defaults(self):
+        self.mock_desktop()
+        self.cli("set", "65")
+        self.cli("off")
+        self.assertEqual(self.preset, (75, 80))
+        self.assertFalse(self.enabled)
+        self.assertEqual(limit.current(), limit.OFF)
 
 
 if __name__ == "__main__":

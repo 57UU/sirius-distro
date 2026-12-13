@@ -6,7 +6,9 @@
 
 ## 设置充电上限
 
-默认沿用 PM660 的正常充满和回充策略。使用以下命令可以限制电池电量。查看状态无需 root。
+默认沿用 PM660 的正常充满和回充策略。在 GNOME 48 的 **设置 → 电源 → 充电方式** 中，选择「延长电池寿命」开启限充，选择「充满电量」关闭限充。默认档位是 80% 停充、75% 恢复。桌面开关会保留自定义档位，方便下次开启。
+
+GNOME 和 Server 均可使用以下命令。查看状态无需 root。
 
 ```sh
 sirius-charge-limit
@@ -18,13 +20,20 @@ sudo sirius-charge-limit off
 
 `set 80` 表示达到 80% 时暂停，降到 75% 时恢复。两者之间保持原来的充电决定，避免频繁启停。若设置时电量已高于上限，会暂停充电，保留 USB 供电和 PD 合约，不会主动放电到目标值。温控等其他限制仍然有效。
 
-停充点可设为 2～99，恢复点至少为 1 且须低于停充点。未指定 `--start` 时，恢复点默认比停充点低 5 个百分点，最低为 1。命令将两个值保存在 `/etc/sirius/charge-limit.json`，`off` 会清除保存的设置。`set` 和 `off` 均可加 `--temporary` 只改当前值。运行 `sudo sirius-charge-limit apply` 可立即重新应用保存的设置。
+停充点可设为 2～99，恢复点至少为 1 且须低于停充点。未指定 `--start` 时，恢复点默认比停充点低 5 个百分点，最低为 1。命令行的 `off` 会关闭限充并清除自定义档位。`set` 和 `off` 均可加 `--temporary` 只改内核当前值，GNOME 仍显示已保存的开关状态。运行 `sudo sirius-charge-limit apply` 可立即恢复保存的设置。
+
+### GNOME 和 Server 如何保存设置
+
+- **GNOME** 使用 [UPower 的电池接口](https://upower.freedesktop.org/docs/Device.html)。桌面和命令行都通过 `EnableChargeThreshold` 保存开关。[`70-sirius-battery.rules`](../glue/udev/rules.d/70-sirius-battery.rules) 为 `qcom-battery` 提供默认的 `CHARGE_LIMIT=75,80`。自定义百分比保存在 `/etc/sirius/charge-limit.upower`。UPower 1.90.9 在识别电池时读取档位，命令行更换档位时会重新触发电池事件并重启一次 UPower 服务。切换同一档位的开关无需重启服务。
+- **无 UPower 的 Server** 沿用 `/etc/sirius/charge-limit.json`。开机时 `sirius-charge-limit.service` 等待电源节点就绪，应用配置后退出。旧版系统升级后，若 UPower 支持限充，该服务会迁移旧配置。只有原生设置生效后才会删除旧 JSON，避免两套设置在开机时互相覆盖。
+
+桌面程序可通过系统总线查询 `org.freedesktop.UPower` 的电池对象 `/org/freedesktop/UPower/devices/battery_qcom_battery`。在 `org.freedesktop.UPower.Device` 上，`ChargeThresholdSupported` 表示可用性，`ChargeThresholdEnabled` 表示开关，`ChargeStartThreshold` 和 `ChargeEndThreshold` 表示开启时使用的档位。查看内核当前生效的阈值和是否已停充可用 `sirius-charge-limit status --json`。
 
 ### 内核和 glue 接口
 
-[`sirius-charge-limit`](../glue/scripts/sirius-charge-limit) 由 system 镜像提供，完整路径为 `/mnt/sysmod/glue/scripts/sirius-charge-limit`。开机时若存在配置文件，`sirius-charge-limit.service` 等待 `pm660-charger` 就绪，应用阈值后退出。内核根据电量计的变化通知和 30 秒温控轮询执行限充。电量计的电池配置尚未就绪时，暂时保留原有限充状态，读到有效电量后再判断。
+[`sirius-charge-limit`](../glue/scripts/sirius-charge-limit) 由 system 镜像提供，完整路径为 `/mnt/sysmod/glue/scripts/sirius-charge-limit`。内核根据电量计的变化通知和 30 秒温控轮询执行限充。电量计的电池配置尚未就绪时，暂时保留原有限充状态，读到有效电量后再判断。
 
-内核节点位于 `/sys/class/power_supply/pm660-charger/`。直接写 sysfs 只影响当前驱动实例。
+内核节点位于 `/sys/class/power_supply/pm660-charger/`。`qcom-battery/` 也提供下表前两个节点，读写直接转发到同一个 PM660 充电器。直接写 sysfs 只影响当前驱动实例。
 
 | 节点 | 用途 |
 |---|---|

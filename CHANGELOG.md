@@ -12,7 +12,7 @@
 
 ### 新增
 
-- system: **支持设置充电上限**。运行 `sudo sirius-charge-limit set 80`，电量达到 80% 时暂停电池充电，降到 75% 时恢复，USB 继续供电。设置在重启后保留，默认关闭。[用法与自定义阈值](docs/CHARGING.md#设置充电上限)
+- system: **支持设置充电上限**。在 GNOME 设置的「电源 → 充电方式」中选择「延长电池寿命」，或运行 `sudo sirius-charge-limit set 80`。默认档位为 80% 停充、75% 恢复，USB 继续供电。设置在重启后保留，默认关闭。[用法与自定义阈值](docs/CHARGING.md#设置充电上限)
 - kernel: 使用 AK7374 马达的 IMX363 主摄支持[预览连续自动对焦](docs/CAMERA.md#主摄预览连续自动对焦)。用 GNOME 相机选择普通主摄即可使用。
 - kernel: **前摄和后置副摄可用了**。三颗摄像头都支持约 30 fps 的 RAW10 采集和 libcamera 彩色预览。前摄支持 5184×3880 全幅和 2592×1940 合并模式。
 - kernel: 三颗摄像头支持[原厂调校拍照](docs/CAMERA.md#8-原厂调校拍照)。使用 Sirius libcamera 的应用可以直接拍照，PipeWire 应用可选择带 `Photo` 的相机来源。拍照时自动测光、合并三帧、校正颜色和暗角，使用 AK7374 的主摄支持单次自动对焦。

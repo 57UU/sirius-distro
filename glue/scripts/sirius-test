@@ -658,6 +658,16 @@ else
 fi
 check "充电器节点 pm660-charger" test -e /sys/class/power_supply/pm660-charger
 check "充电上限及回充阈值可读" "$GLUE/scripts/sirius-charge-limit" status --json
+for name in charge_control_start_threshold charge_control_end_threshold; do
+    check "电池与充电器阈值一致 ($name)" cmp -s \
+        "/sys/class/power_supply/qcom-battery/$name" "/sys/class/power_supply/pm660-charger/$name"
+done
+if systemctl is-active --quiet upower.service; then
+    check "UPower 识别电池限充" sh -c '
+        test "$(busctl --system get-property org.freedesktop.UPower \
+            /org/freedesktop/UPower/devices/battery_qcom_battery \
+            org.freedesktop.UPower.Device ChargeThresholdSupported)" = "b true"'
+fi
 check "Type-C PD 控制器节点" test -d /sys/class/power_supply/tcpm-source-psy-c440000.spmi:pmic@0:typec@1300
 tz=$(ls -d /sys/class/thermal/thermal_zone* 2>/dev/null | wc -l)
 [ "$tz" -ge 3 ] && pass "thermal zone ($tz 个)" || fail "thermal zone 只有 $tz 个"

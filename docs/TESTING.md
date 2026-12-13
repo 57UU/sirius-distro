@@ -44,7 +44,7 @@ sudo /mnt/sysmod/glue/scripts/sirius-isp verify-tuning
 - **离线 ISP** 通过 `sirius-isp dma` 处理 4 张 640×480 合成图，逐样本检查 P010、帧顺序和 Unix socket 跨进程传递的 DMA-BUF。还会核对驱动的完成状态、硬件帧数和会话关闭情况。相机或 ISP 正被使用时记为 SKIP。缺少驱动或原厂固件、处理失败、回执异常或超时记为 FAIL。
 - **Venus / VA-API** 检查 DRM 渲染节点、独立的 Venus 编解码节点、glue 驱动及别名、tmpfiles 规则和两个 DRI 入口。使用普通用户检查设备读写权限、加载驱动及其依赖。有 `vainfo` 时还会清除驱动路径覆盖，验证 libva 自动选中 Venus，并检查 H.264、HEVC Main/Main10、VP8、VP9 的预期编解码能力。
 - **无线/蓝牙/Modem**：phy0/wlan0、WiFi 扫描（扫到 AP 为 PASS；扫描成功但 0 个 AP 为 SKIP；`iw scan` 本身失败为 FAIL）、hci0+蓝牙地址、QRTR modem 服务、SIM（没插卡则 SKIP）
-- **电源/温度/zram** 检查电池电量、充电器节点、[充电上限及恢复阈值](CHARGING.md#设置充电上限)、Type-C PD 控制器、thermal zone 和 zram swap。自检只读取充电设置，主机运行 `python3 -B scripts/test-charge-limit.py` 可离线测试阈值和配置恢复。
+- **电源/温度/zram** 检查电池电量、充电器节点、[充电上限及恢复阈值](CHARGING.md#设置充电上限)、Type-C PD 控制器、thermal zone 和 zram swap。自检只读对比电池与充电器的阈值，UPower 已运行时还会检查 `ChargeThresholdSupported`。主机运行 `python3 -B scripts/test-charge-limit.py` 可离线测试阈值、配置迁移和桌面开关。
 - **其他**：系统时间（RTC 未同步则 SKIP）、USB RNDIS（非 gadget 模式 SKIP）
 
 光感和距感尚未注册到 SSC，自检会显示 SKIP。`adsprpcd-audiopd` 应保持 active。
