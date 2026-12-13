@@ -657,6 +657,7 @@ else
     fail "读不到电池电量"
 fi
 check "充电器节点 pm660-charger" test -e /sys/class/power_supply/pm660-charger
+check "充电上限及回充阈值可读" "$GLUE/scripts/sirius-charge-limit" status --json
 check "Type-C PD 控制器节点" test -d /sys/class/power_supply/tcpm-source-psy-c440000.spmi:pmic@0:typec@1300
 tz=$(ls -d /sys/class/thermal/thermal_zone* 2>/dev/null | wc -l)
 [ "$tz" -ge 3 ] && pass "thermal zone ($tz 个)" || fail "thermal zone 只有 $tz 个"

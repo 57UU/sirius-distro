@@ -124,6 +124,8 @@ Uboot with UEFI support.
 
 ## 服务脚本（`/mnt/sysmod/glue/scripts`）
 
+[`sirius-charge-limit`](docs/CHARGING.md#设置充电上限) 查看充电状态。长期插电时可用 `sudo sirius-charge-limit set 80` 设置 80% 停充、75% 恢复，USB 保持供电。运行 `sudo sirius-charge-limit off` 关闭限充。
+
 [相机应用](docs/CAMERA.md#8-原厂调校拍照)默认使用主摄实时预览。在 PipeWire 应用中选择 `Back Photo (IMX363)` 等带 `Photo` 的来源，可启用全分辨率三帧处理和硬件 ISP。切回普通预览后 BPS 会话随即释放。所有本机账号均可直接使用内置相机。帧率、分段耗时和检查步骤见 [Photo 性能与复测](docs/CAMERA-PERFORMANCE.md)。
 
 [`sudo /mnt/sysmod/glue/scripts/sirius-test`](docs/TESTING.md) 用合成图检查 ISP 和跨进程 DMA-BUF 传递，加 `--full` 可覆盖六种分辨率和批处理。实拍测试和原厂 `vendor` 分区要求见[摄像头说明](docs/CAMERA.md#7-离线硬件-isp)。

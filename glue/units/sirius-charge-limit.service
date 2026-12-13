@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply saved Sirius charge thresholds
+ConditionPathExists=/etc/sirius/charge-limit.json
+After=systemd-modules-load.service systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+# The initial power_supply add event can precede a readable fuel gauge.
+ExecStartPre=/usr/bin/udevadm wait --timeout=15 /sys/class/power_supply/pm660-charger
+ExecStart=/mnt/sysmod/glue/scripts/sirius-charge-limit apply
+TimeoutStartSec=20

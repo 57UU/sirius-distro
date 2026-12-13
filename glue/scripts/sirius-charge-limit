@@ -1,0 +1,142 @@
+#!/usr/bin/python3 -I
+"""Control the PM660 battery thresholds. Only the kernel monitors charge."""
+
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+
+POWER = Path("/sys/class/power_supply")
+CHARGER = POWER / "pm660-charger"
+CONFIG = Path("/etc/sirius/charge-limit.json")
+LOCK = Path("/run/sirius-charge-limit.lock")
+START = "charge_control_start_threshold"
+END = "charge_control_end_threshold"
+OFF = (0, 100)
+
+
+def thresholds(start, end):
+    if type(end) is not int or not 2 <= end <= 99:
+        raise ValueError("停充电量必须是 2 到 99 之间的整数，关闭限充请用 off")
+    if start is None:
+        start = max(1, end - 5)
+    if type(start) is not int or not 1 <= start < end:
+        raise ValueError("恢复电量至少为 1%，且必须低于停充电量")
+    return start, end
+
+
+def load_config():
+    try:
+        config = json.loads(CONFIG.read_text())
+    except FileNotFoundError:
+        return OFF
+    if not isinstance(config, dict) or set(config) != {"start", "end"}:
+        raise ValueError(f"无效的限充设置 {CONFIG}")
+    return thresholds(config["start"], config["end"])
+
+
+def save_config(pair):
+    if pair == OFF:
+        CONFIG.unlink(missing_ok=True)
+        return
+    CONFIG.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=CONFIG.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            json.dump(dict(zip(("start", "end"), pair)), f)
+            f.write("\n")
+            f.flush()
+            os.fchmod(f.fileno(), 0o644)
+            os.fsync(f.fileno())
+            tmp.replace(CONFIG)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def current():
+    return int((CHARGER / START).read_text()), int((CHARGER / END).read_text())
+
+
+def write_pair(pair):
+    old = current()
+    # Raise the ceiling first when moving up, lower the restart point
+    # first when moving down. Every individual write must be valid.
+    for i in ((1, 0) if pair[1] > old[1] else (0, 1)):
+        if old[i] != pair[i]:
+            (CHARGER / (START, END)[i]).write_text(f"{pair[i]}\n")
+    if current() != pair:
+        raise OSError("驱动返回的阈值与请求不一致")
+
+
+def apply(pair, save):
+    old = current()
+    try:
+        write_pair(pair)
+        if save:
+            save_config(pair)
+    except OSError:
+        write_pair(old)
+        raise
+
+
+def status(as_json):
+    start, end = current()
+    active = bool(int((CHARGER / "charge_limit_active").read_text()))
+    online = bool(int((CHARGER / "online").read_text()))
+    state = (CHARGER / "status").read_text().strip()
+    try:
+        capacity = int((POWER / "qcom-battery/capacity").read_text())
+    except OSError:
+        capacity = None  # The fuel gauge may still be loading its profile.
+    if as_json:
+        print(json.dumps(dict(start=start, end=end, enabled=end < 100, active=active,
+                              online=online, capacity=capacity, status=state)))
+        return
+    limit = "已关闭" if end == 100 else f"{end}% 停充，{start or max(1, end - 5)}% 恢复"
+    print(f"充电上限  {limit}")
+    print("电池电量 ", f"{capacity}%" if capacity is not None else "暂不可用")
+    print("外部供电 ", "已连接" if online else "未连接")
+    print("充电状态 ", "已按上限暂停" if online and active else state)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="查看或设置小米 8 SE 的电池充电上限")
+    commands = parser.add_subparsers(dest="command")
+    show = commands.add_parser("status", help="查看当前状态（默认）")
+    show.add_argument("--json", action="store_true", help="输出 JSON")
+    set_cmd = commands.add_parser("set", help="设置停充电量，默认低 5 个百分点恢复")
+    set_cmd.add_argument("end", type=int, help="停充电量百分比")
+    set_cmd.add_argument("--start", type=int, help="恢复电量百分比")
+    off = commands.add_parser("off", help="恢复正常充电并清除保存的设置")
+    for cmd in (set_cmd, off):
+        cmd.add_argument("--temporary", action="store_true", help="只修改当前值，不改变已保存的设置")
+    commands.add_parser("apply", help="重新应用保存的设置")
+    args = parser.parse_args()
+    if args.command in (None, "status"):
+        status(getattr(args, "json", False))
+        return
+    if os.geteuid() != 0:
+        raise PermissionError("修改充电上限需要 sudo")
+    with LOCK.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.command == "apply":
+            apply(load_config(), False)
+            return
+        pair = thresholds(args.start, args.end) if args.command == "set" else OFF
+        apply(pair, not args.temporary)
+    message = "已关闭充电上限" if pair == OFF else f"{pair[1]}% 停充，{pair[0]}% 恢复"
+    if args.temporary:
+        print(f"{message}（临时生效）")
+    else:
+        print(f"{message}，已清除保存的设置" if pair == OFF else f"{message}，已保存")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as exc:
+        sys.exit(f"sirius-charge-limit: {exc}")

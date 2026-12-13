@@ -4,6 +4,36 @@
 > PD 与 QC3/HVDCP 的区别、电池 profile 现状，以及电池端/输入端的实测功率。
 > Type-C/PD 栈本身见 [USB-TYPEC.md](USB-TYPEC.md)。
 
+## 设置充电上限
+
+默认沿用 PM660 的正常充满和回充策略。使用以下命令可以限制电池电量。查看状态无需 root。
+
+```sh
+sirius-charge-limit
+sirius-charge-limit status --json
+sudo sirius-charge-limit set 80
+sudo sirius-charge-limit set 80 --start 70
+sudo sirius-charge-limit off
+```
+
+`set 80` 表示达到 80% 时暂停，降到 75% 时恢复。两者之间保持原来的充电决定，避免频繁启停。若设置时电量已高于上限，会暂停充电，保留 USB 供电和 PD 合约，不会主动放电到目标值。温控等其他限制仍然有效。
+
+停充点可设为 2～99，恢复点至少为 1 且须低于停充点。未指定 `--start` 时，恢复点默认比停充点低 5 个百分点，最低为 1。命令将两个值保存在 `/etc/sirius/charge-limit.json`，`off` 会清除保存的设置。`set` 和 `off` 均可加 `--temporary` 只改当前值。运行 `sudo sirius-charge-limit apply` 可立即重新应用保存的设置。
+
+### 内核和 glue 接口
+
+[`sirius-charge-limit`](../glue/scripts/sirius-charge-limit) 由 system 镜像提供，完整路径为 `/mnt/sysmod/glue/scripts/sirius-charge-limit`。开机时若存在配置文件，`sirius-charge-limit.service` 等待 `pm660-charger` 就绪，应用阈值后退出。内核根据电量计的变化通知和 30 秒温控轮询执行限充。电量计的电池配置尚未就绪时，暂时保留原有限充状态，读到有效电量后再判断。
+
+内核节点位于 `/sys/class/power_supply/pm660-charger/`。直接写 sysfs 只影响当前驱动实例。
+
+| 节点 | 用途 |
+|---|---|
+| `charge_control_end_threshold` | 停充百分比，默认 100 表示关闭限充 |
+| `charge_control_start_threshold` | 恢复百分比，0 表示自动选择，须小于停充百分比 |
+| `charge_limit_active` | 只读。1 表示已触发电量限制，0 表示当前未因电量限制停充 |
+
+判断外部电源是否仍在供电可查看 `online`。连接电源且触发上限时，充电器状态为 `Not charging`。电量限制只控制电池充电开关，不调整 USB 输入电流上限、PD 档位或电池截止电压。
+
 ## 1. 硬件拓扑
 
 板上有两路充电：

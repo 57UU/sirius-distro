@@ -145,6 +145,18 @@ while read -r kind a b; do
 done < "$FIX/manifest"
 check "at least one unit linked" test "$units" -gt 0
 
+check "charge limit CLI shipped" test -x "$FIX/scripts/sirius-charge-limit"
+check "charge limit restore enabled at boot" test -L "$OUT/multi-user.target.wants/sirius-charge-limit.service"
+check "skip restore without saved thresholds" grep -Fxq \
+    'ConditionPathExists=/etc/sirius/charge-limit.json' "$OUT/sirius-charge-limit.service"
+check "wait for charger without polling daemon" grep -Fxq \
+    'ExecStartPre=/usr/bin/udevadm wait --timeout=15 /sys/class/power_supply/pm660-charger' "$OUT/sirius-charge-limit.service"
+check "restore thresholds with glue CLI" grep -Fxq \
+    'ExecStart=/mnt/sysmod/glue/scripts/sirius-charge-limit apply' "$OUT/sirius-charge-limit.service"
+check "charge limit CLI link" grep -Fxq \
+    'L /usr/local/bin/sirius-charge-limit - - - - /mnt/sysmod/glue/scripts/sirius-charge-limit' \
+    "$RUN/tmpfiles.d/sirius-charge-limit.conf"
+
 # The VA driver lives in the system image. libva looks under /usr on
 # userdata, where a distribution driver or a user override may already exist.
 check "VA-API tmpfiles rule linked" test -L "$RUN/tmpfiles.d/sirius-vaapi.conf"
