@@ -32,6 +32,9 @@ bash "$GENMAN" "$FIX" "$FIX/manifest" >/dev/null
 check "manifest generated" test -s "$FIX/manifest"
 check "camera CLI present" test -x "$FIX/scripts/sirius-isp"
 check "camera CLI usage without camera access" "$FIX/scripts/sirius-isp" --help
+check "camera boot profiles use native tool" grep -Fxq \
+    'ExecStart=/mnt/sysmod/glue/libcamera/bin/sirius-isp configure-ipa' "$FIX/units/sirius-camera-ipa.service"
+check "no legacy ISP scripts shipped" test ! -d "$FIX/isp"
 check "no duplicate ISP vendor mount" test -z "$(grep 'sirius-isp-vendor' "$FIX/manifest" || :)"
 
 # ---- 1. happy path: every manifest record turns into the expected symlink ---
@@ -55,9 +58,26 @@ SIRIUS_GLUE_ROOT=$FIX SIRIUS_GLUE_RUN_ROOT=$RUN \
 check "generator exit 0 on valid manifest" test -d "$OUT"
 check "generator writes no runtime config" test -z "$(find "$RUN" -mindepth 1 -print -quit)"
 setup_runtime
-check "libcamera can use the system DMA heap" grep -Fq \
-    'SUBSYSTEM=="dma_heap", KERNEL=="system", GROUP="video", MODE="0660"' \
-    "$RUN/udev/rules.d/70-sirius-camera.rules"
+for service in wireplumber pipewire; do
+    check "$service uses bundled libcamera" grep -Fxq \
+        'Environment=LD_LIBRARY_PATH=/mnt/sysmod/glue/libcamera/lib' \
+        "$RUN/systemd/user/$service.service.d/70-sirius-camera.conf"
+    check "$service enumerates explicit photo sources" grep -Fxq \
+        'Environment=LIBCAMERA_SIRIUS_PHOTO_SOURCES=1' \
+        "$RUN/systemd/user/$service.service.d/70-sirius-camera.conf"
+done
+photo_rules=$RUN/sirius-glue/xdg/wireplumber/wireplumber.conf.d/71-sirius-photo.conf
+for sensor in 10 18 2d; do
+    check "separate camera@$sensor photo source" grep -Fq "camera@$sensor/photo" "$photo_rules"
+done
+for rule in 'SUBSYSTEM=="media", KERNELS=="acb3000.isp"' \
+            'SUBSYSTEM=="video4linux", KERNELS=="acb3000.isp"' \
+            'SUBSYSTEM=="video4linux", KERNELS=="ac4a000.cci"' \
+            'SUBSYSTEM=="dma_heap", KERNEL=="system"' \
+            'SUBSYSTEM=="misc", KERNEL=="sirius-bps"'; do
+    check "local camera access $rule" grep -Fxq "$rule, MODE=\"0666\"" \
+        "$RUN/udev/rules.d/70-sirius-camera.rules"
+done
 CAL=$RUN/sirius-glue/tas2557_cal.bin
 check "speaker calibration from persist" grep -qx 'this handset' "$CAL"
 check "speaker calibration is private" test "$(stat -c %a "$CAL")" = 600

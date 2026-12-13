@@ -1,0 +1,16 @@
+[Unit]
+Description=Prepare Sirius libcamera profiles and optical calibration
+After=sirius-glue-setup.service systemd-udev-trigger.service
+Before=systemd-user-sessions.service
+ConditionPathIsMountPoint=/mnt/sirius-vendor
+
+[Service]
+Type=oneshot
+Environment=LD_LIBRARY_PATH=/mnt/sysmod/glue/libcamera/lib
+ExecStart=/mnt/sysmod/glue/libcamera/bin/sirius-isp configure-ipa
+RemainAfterExit=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/sirius-glue
+PrivateDevices=yes
+TimeoutStartSec=15

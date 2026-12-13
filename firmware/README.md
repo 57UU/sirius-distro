@@ -18,6 +18,7 @@
 - `qcom/sdm710/pyxis/a615_zap.mbn` 指向 vendor 的完整 `firmware/a615_zap.elf`。IPA 使用 `firmware/ipa_fws.mdt` 和配套的 `.b00` 至 `.b04`。
 - `qcom/a630_gmu.bin`、`qcom/sdm710/sirius/CAMERA_ICP.elf` 和 `tas2557_uCDSP.bin` 分别对应 vendor 的 `firmware/a630_gmu.bin`、`firmware/CAMERA_ICP.elf` 和 `firmware/tas2557_uCDSP_aac.bin`。
 - `qcom/sdm710/sirius/s5k2t7sp.bin` 指向 vendor 的 `lib/camera/com.qti.sensormodule.s5k2t7sp.bin`。前摄每次开流时从中读取传感器 RAM 补丁，镜像不携带厂商容器或微码副本。
+- `sirius-isp` 和 libcamera 配置生成器直接读取只读 vendor 的 `lib/camera/com.qti.tuned.*.bin`。每台手机的主摄和前摄校准从只读 EEPROM 读取。详见[原厂调校拍照](../docs/CAMERA.md#8-原厂调校拍照)。
 - `qcom/sdm710/sirius/Forte_*.acdb` 与 `qcom/sdm710/pyxis/Global_cal.acdb` 来自 `etc/acdbdata/Forte/`。保留两个全局校准入口。ADSP 的 AVS 配置来自 `etc/acdbdata/adsp_avs_config.acdb`，RFSA 文件来自 `lib/rfsa/adsp/`。
 - `ath10k/WCN3990/hw1.0/` 和 `qcom/sdm710/pyxis/` 的 `wlanmdsp.mbn` 共用原厂 modem 文件。进程域文件 `wlan_pd.jsn`、`modem_root_pd.jsn` 和 `cdsp_root_pd.jsn` 分别映射到 `modemuw.jsn`、`modemr.jsn` 和 `cdspr.jsn`。
 

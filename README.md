@@ -94,7 +94,7 @@ sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.tar.xz
 | Modem/IPA    | Working       | single SIM only |
 | GPS/GNSS     | Working       | outdoor verified |
 | IR TX        | Working       |      |
-| Camera       | Partial       | [doc](docs/CAMERA.md) |
+| Camera       | Working       | [doc](docs/CAMERA.md) |
 | Fingerprint  | Broken        |      |
 | Video decode | Working       | H.264 VP8 VP9 HEVC MPEG-2 |
 | Video encode | Working      | For unaligned V4L2 input see [note](docs/FFMPEG-V4L2-M2M.md)|
@@ -120,6 +120,8 @@ Uboot with UEFI support.
 # 自制服务与工具
 
 ## 服务脚本（`/mnt/sysmod/glue/scripts`）
+
+[相机应用](docs/CAMERA.md#8-原厂调校拍照)默认使用主摄实时预览。在 PipeWire 应用中选择 `Back Photo (IMX363)` 等带 `Photo` 的来源，可启用全分辨率三帧处理和硬件 ISP。切回普通预览后 BPS 会话随即释放。所有本机账号均可直接使用内置相机。帧率、分段耗时和检查步骤见 [Photo 性能与复测](docs/CAMERA-PERFORMANCE.md)。
 
 [`sudo /mnt/sysmod/glue/scripts/sirius-test`](docs/TESTING.md) 用合成图检查 ISP 和跨进程 DMA-BUF 传递，加 `--full` 可覆盖六种分辨率和批处理。实拍测试和原厂 `vendor` 分区要求见[摄像头说明](docs/CAMERA.md#7-离线硬件-isp)。
 
@@ -154,6 +156,7 @@ charging / battery profile / SMB1355: see `docs/CHARGING.md`.
 ./build.sh initrd        # initramfs  -> workspace/build/initrd.cpio.gz
 ./build.sh boot          # U-Boot     -> build/boot.img
 ./build.sh kernel        # 生成 build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz
+./build.sh libcamera     # 单独编译 ARM64 相机组件到 build/libcamera/
 ./build.sh vaapi         # 可选重编 Venus 用户态驱动 -> build/vaapi/，更新预编译件见 glue/vaapi/README.md
 ./build.sh ffmpeg        # 可选的独立 FFmpeg 和 ffprobe，源码包与依赖见 src/ffmpeg/README.md
 ./build.sh rootfs-gnome  # GNOME rootfs -> build/debian-trixie-sirius-gnome-<日期时间>.simg
@@ -163,7 +166,7 @@ charging / battery profile / SMB1355: see `docs/CHARGING.md`.
 ./build.sh clean         # 清理 workspace/build/ 下的中间产物
 ```
 
-`kernel` 目标需要 `patchelf`、GNU `tar` 和 `xz`，并须通过 `sudo ./build.sh kernel` 或免密 sudo 取得 root 权限。镜像里的 glue 必须是 root 所有。
+`kernel` 目标需要 `patchelf`、GNU `tar` 和 `xz`，并须通过 `sudo ./build.sh kernel` 或免密 sudo 取得 root 权限。镜像里的 glue 必须是 root 所有。内核构建会编译 `src/libcamera` 子模块并打包相机运行库，依赖与交叉编译配置见[相机组件构建](docs/CAMERA.md#构建相机组件)。
 system 镜像包含 Venus VA-API 驱动。新构建的 GNOME 和 Server rootfs 默认安装 `libva2`、`libva-drm2` 和 `vainfo`，可直接运行
 `vainfo --display drm --device /dev/dri/renderD128`，详见 [VA-API](docs/VENUS-NOTES.md#4-va-api)。
 设备守护进程依赖 rootfs 的 glibc（≥2.38）和 GLib 家族。VA-API 插件使用 Debian 的 libva、libdrm 和 C++ 运行库，见
@@ -188,6 +191,7 @@ Thanks many opensource projects:
 - firmware & config: https://wiki.nura.eco/wiki/Xiaomi_Mi_9_Lite_(xiaomi-pyxis)
 - uboot: https://gitlab.postmarketos.org/ellyq/u-boot
 - android reference: https://github.com/Rocky7842/android_kernel_xiaomi_sdm710
+- idea for libcamera: https://github.com/MT6895-Mainline/libcamera
 
 ## Other upstream dependencies
 
@@ -203,7 +207,7 @@ initrd userspace: busybox
 - **本仓库原创内容（MIT License）**：  
   仓库中原创的构建脚本（`build.sh`、`rootfs/`、`kernel/build-kernel-img.py`）、自研工具与脚本（`src/`、`glue/scripts/`）、systemd units、配置文件及文档（`docs/`、`README.md`）均采用 [MIT License](LICENSE) 开源。本仓库仅对各组件进行镜像打包与编排，不与 GPL 组件构成代码级派生关系，因此本仓库原创部分按 MIT 独立授权。
 - **子模块与第三方开源组件（遵循各自原许可证）**：  
-  - Linux 子模块中的 `drivers/media/platform/qcom/sirius-icp/` 和 `glue/isp/` 按各文件中的许可声明使用。驱动保留 Qualcomm 下游 HFI 头文件的原许可声明。
+  - Linux 子模块中的 `drivers/media/platform/qcom/sirius-icp/` 和 `src/libcamera/` 子模块按各文件中的许可声明使用。驱动保留 Qualcomm 下游 HFI 头文件的原许可声明。
   - `kernel/linux-sirius/`（GPL-2.0）、`uboot/`（GPL-2.0+）、`orbital/orbital-src/`、`boot/initrd/` 等子项目及第三方源码均保留并遵循其原有的开源许可证。
   - `boot/` 与 `glue/bin/`、`glue/lib/` 中包含的第三方预编译二进制/运行库（以及 Release 镜像中的 Debian rootfs 软件包）各自受其上游许可证（如 GPL/LGPL/BSD 等）约束；对应源码可通过本仓库 submodules 或上文 Acknowledgements 中的上游仓库获取。
 - **设备固件（`firmware/`）**：  

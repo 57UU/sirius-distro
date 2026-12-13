@@ -4,15 +4,21 @@
 # Exit 75 (EX_TEMPFAIL) is reserved for contention with a camera or ISP client.
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-unset PYTHONPATH PYTHONHOME
-tools=/mnt/sysmod/glue/isp
+camera=/mnt/sysmod/glue/libcamera
+tool=$camera/bin/sirius-isp
+export LD_LIBRARY_PATH=$camera/lib
+export LIBCAMERA_IPA_CONFIG_PATH=/run/sirius-glue/libcamera/ipa-0.7:/run/sirius-glue/libcamera/ipa
 device=/sys/bus/platform/devices/ac10000.icp
 firmware=/lib/firmware/qcom/sdm710/sirius/CAMERA_ICP.elf
 mode=${1:-status}
+export_p010=0
 
 usage() {
     echo 'Usage: sudo sirius-isp [status|ping|config|verify|dma|dma-compare|dma-full|dma-binned|dma-aux|dma-front|dma-front-binned]'
-    echo '       sudo sirius-isp raw-main|raw-main-binned|raw-aux|raw-front|raw-front-binned'
+    echo '       sirius-isp raw-main|raw-main-binned|raw-aux|raw-front|raw-front-binned'
+    echo '       sirius-isp profiles or sudo sirius-isp verify-tuning'
+    echo '       sirius-isp tune-main|tune-main-binned|tune-aux|tune-front|tune-front-binned [--p010]'
+    echo 'tune-* opens the camera. Only --p010 writes pixel data to stdout.'
     echo 'dma-full, dma-binned, dma-aux and dma-front* capture to BPS.'
     echo 'raw-* streams 60 frames without reading pixels.'
 }
@@ -20,10 +26,19 @@ usage() {
 case "$mode" in
     -h|--help|help) usage; exit 0 ;;
     status|ping|config|verify|dma|dma-compare|dma-full|dma-binned|dma-aux|dma-front|dma-front-binned) ;;
-    raw-main|raw-main-binned|raw-aux|raw-front|raw-front-binned) ;;
+    raw-main|raw-main-binned|raw-aux|raw-front|raw-front-binned|profiles|verify-tuning) ;;
+    tune-main|tune-main-binned|tune-aux|tune-front|tune-front-binned)
+        if [ "$#" = 2 ] && [ "$2" = --p010 ]; then
+            export_p010=1
+            shift
+        fi
+        ;;
     *) usage >&2; exit 2 ;;
 esac
 [ "$#" -le 1 ] || { usage >&2; exit 2; }
+if [ "$mode" = profiles ]; then
+    exec "$tool" profiles
+fi
 if [ "$mode" = status ]; then
     if [ -r "$device/report" ]; then
         cat "$device/report"
@@ -32,6 +47,20 @@ if [ "$mode" = status ]; then
     echo 'Sirius ICP is not bound. Check the installed kernel and device tree.' >&2
     exit 1
 fi
+# Idle PipeWire monitors hold CAMSS descriptors even with all sensors off.
+# Check runtime PM here. libcamera also locks the media device on acquisition.
+if [ "$(cat /sys/bus/platform/devices/acb3000.isp/power/runtime_status 2>/dev/null)" = active ]; then
+    echo 'CAMSS is busy. Close any other camera client first.' >&2
+    exit 75
+fi
+case "$mode" in
+    raw-*) exec "$tool" "$mode" ;;
+    tune-*)
+        if [ "$export_p010" = 1 ]; then
+            exec "$tool" "$mode" --p010
+        fi
+        exec "$tool" "$mode" ;;
+esac
 [ "$(id -u)" = 0 ] || { echo 'Run this command with sudo.' >&2; exit 1; }
 exec 8>/run/sirius-isp.lock
 flock -n -E 75 8 || {
@@ -39,13 +68,6 @@ flock -n -E 75 8 || {
     [ "$rc" != 75 ] || echo 'Another Sirius ISP job is running.' >&2
     exit "$rc"
 }
-if [ "$(cat /sys/module/qcom_camss/refcnt 2>/dev/null || echo 0)" != 0 ]; then
-    echo 'CAMSS is busy. Close any other camera client first.' >&2
-    exit 75
-fi
-case "$mode" in
-    raw-*) exec python3 -Bu "$tools/capture.py" "$mode" ;;
-esac
 if [ ! -c /dev/sirius-bps ]; then
     modprobe sirius_icp
 fi
@@ -58,17 +80,18 @@ if [ ! -s "$firmware" ]; then
     echo "Missing $firmware. Check the stock vendor partition at /mnt/sirius-vendor." >&2
     exit 1
 fi
+case "$mode" in
+    verify-tuning) exec "$tool" verify-tuning ;;
+esac
 run_stage() {
     case "$1" in
-        batch) python3 -Bu "$tools/bps.py" ;;
-        dma) python3 -Bu "$tools/fd_bps.py" ;;
-        dma-compare) python3 -Bu "$tools/fd_bps.py" compare ;;
-        dma-full|dma-binned|dma-aux|dma-front|dma-front-binned) python3 -Bu "$tools/capture.py" "$1" ;;
+        batch|dma|dma-*) "$tool" "$1" ;;
         *) printf '%s\n' "$1" >"$device/run" ;;
     esac
     cat "$device/report"
 }
 if [ "$mode" = verify ]; then
+    "$tool" verify-tuning
     for stage in frame binned full aux front-binned front batch dma; do run_stage "$stage"; done
 else
     run_stage "$mode"

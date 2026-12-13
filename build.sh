@@ -11,6 +11,7 @@
 #   ./build.sh kernel        增量构建 Image、Sirius DTB 和内核模块，打包固件与 glue
 #                            生成 build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz
 #                            需内核子模块、initrd、GNU tar、xz 和 root/NOPASSWD sudo。
+#   ./build.sh libcamera    编译 ARM64 libcamera、Sirius IPA 和相机工具 -> build/libcamera/
 #   ./build.sh vaapi         可选重编 arm64 Venus 用户态驱动 -> build/vaapi/（kernel 默认打包 glue/vaapi/）
 #   ./build.sh ffmpeg        可选的 arm64 FFmpeg（Venus V4L2 补丁）-> build/ffmpeg/
 #   ./build.sh rootfs-gnome  构建+打包 GNOME rootfs（需 sudo + SIRIUS_BASE）
@@ -29,7 +30,9 @@
 #   SCRATCH      中间产物目录（默认 <repo>/workspace/build）
 #   TAG          rootfs 镜像版本后缀（默认 date +%Y%m%d-%H%M）
 #   SIRIUS_BASE  原始 trixie arm64 树（默认 $SCRATCH/base；rootfs 目标必需）
+#   SIRIUS_CAMERA_BACKPORTS  rootfs 默认使用 backports 的 libcamera 和 PipeWire，设为 0 使用 trixie 版本
 #   CROSS_COMPILE 交叉前缀（默认按主机架构：aarch64 空 / 其他 aarch64-linux-gnu-）
+#   LIBCAMERA_CROSS_FILE  libcamera 的 Meson 交叉编译配置
 #   VAAPI_CROSS_FILE  可选的 Meson 交叉编译配置，默认按 Debian arm64 multiarch 生成
 #   FFMPEG_ARCHIVE   FFmpeg 7.1.6 源码包（默认 $SCRATCH/ffmpeg/ffmpeg_7.1.6.orig.tar.xz）
 #   KERNEL_SRC / IMG_SIZE / IMG_LABEL / ARCH / JOBS 等透传给子脚本
@@ -50,7 +53,7 @@ for arg in "$@"; do
   esac
 done
 case "$TARGET" in
-  initrd|boot|kernel|vaapi|ffmpeg|rootfs-gnome|rootfs-server|all|clean) ;;
+  initrd|boot|kernel|libcamera|vaapi|ffmpeg|rootfs-gnome|rootfs-server|all|clean) ;;
   '') usage; exit 1 ;;
   *) echo "未知构建目标：$TARGET" >&2; exit 2 ;;
 esac
@@ -90,6 +93,7 @@ as_root() {
     sudo env -u TMPDIR PATH="$PATH:/usr/sbin:/sbin" \
       OUT_DIR="$OUT_DIR" SCRATCH="$SCRATCH" HOST_ARCH="$HOST_ARCH" \
       SIRIUS_BASE="${SIRIUS_BASE:-}" SIRIUS_WORK="${SIRIUS_WORK:-}" \
+      SIRIUS_CAMERA_BACKPORTS="${SIRIUS_CAMERA_BACKPORTS:-1}" \
       TAG="${TAG:-}" CROSS_COMPILE="${CROSS_COMPILE:-}" "$@"
   fi
 }
@@ -142,6 +146,7 @@ cmd_kernel() {
     "${kbuild[@]}" sdm710-xiaomi-sirius_defconfig
   fi
   "${kbuild[@]}" -j"${JOBS:-$(nproc)}" Image qcom/sdm710-xiaomi-sirius.dtb modules
+  bash "$DISTRO/src/sirius-isp/build.sh"
   python3 "$DISTRO/kernel/build-kernel-img.py"
 }
 
@@ -240,6 +245,7 @@ case "$TARGET" in
   initrd)        cmd_initrd ;;
   boot)          cmd_boot ;;
   kernel)        cmd_kernel ;;
+  libcamera)     bash "$DISTRO/src/sirius-isp/build.sh" ;;
   vaapi)         cmd_vaapi ;;
   ffmpeg)
     bash "$DISTRO/src/ffmpeg/build.sh"

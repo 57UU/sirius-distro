@@ -25,6 +25,8 @@ sudo SIRIUS_BASE=/path/to/base ./build-server.sh
 `$SIRIUS_BASE_PKGS` 包含 `libva2`、`libva-drm2` 和 `vainfo`，配合 system 镜像内的 Venus 驱动即可检查 VA-API 能力。
 实际编解码自检需另装 `ffmpeg`，详见 [视频测试说明](../docs/VENUS-NOTES.md#升级后使用)。
 
+两种 rootfs 默认安装 `libcamera-ipa` 和 `libspa-0.2-libcamera`。为支持随色温变化的色彩矩阵，构建时为 libcamera 和 PipeWire 同时优先选择 trixie-backports，避免混用不兼容的插件。设 `SIRIUS_CAMERA_BACKPORTS=0` 可使用 trixie 的黑电平调校，Mesa 版本仍由 `SIRIUS_MESA_BACKPORTS` 独立控制。配置文件的生成和旧设备升级方法见[相机预览](../docs/CAMERA.md#libcamera-彩色预览流)。
+
 ## 两口味差异（只差上层）
 
 ```text

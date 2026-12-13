@@ -183,10 +183,14 @@ def install(source, destination):
     destination.chmod(0o644)
 
 
+def cross_prefix():
+    default = "" if platform.machine() in ("aarch64", "arm64") else "aarch64-linux-gnu-"
+    return os.environ.get("CROSS_COMPILE", default)
+
+
 def stage_modules(stage, kernel, depmod):
     arch = os.environ.get("ARCH") or "arm64"
-    default_cross = "" if platform.machine() in ("aarch64", "arm64") else "aarch64-linux-gnu-"
-    cross = os.environ.get("CROSS_COMPILE", default_cross)
+    cross = cross_prefix()
     print(f"=== modules_install from {kernel} ===", flush=True)
     run("make", "-C", kernel, f"ARCH={arch}", f"CROSS_COMPILE={cross}",
         f"INSTALL_MOD_PATH={stage}", "modules_install")
@@ -242,7 +246,6 @@ def stage_glue(source, glue):
     for pattern, mode in (
         ("bin/*", 0o755),
         ("scripts/*", 0o755),
-        ("isp/*.py", 0o644),
         ("lib/*.so.*", 0o644),
         ("bin/README.md", 0o644),
         ("run/NetworkManager/system-connections/*.nmconnection", 0o600),
@@ -254,6 +257,10 @@ def stage_glue(source, glue):
         for path in glue.glob(pattern):
             if not path.is_symlink():
                 path.chmod(mode)
+
+    # Private runtime and matching signed IPA are installed together by Meson.
+    camera = Path(os.environ.get("OUT_DIR") or DISTRO / "build") / "libcamera"
+    shutil.copytree(camera, glue / "libcamera", symlinks=True)
 
     patched = 0
     for directory, rpath in (("bin", "$ORIGIN/../lib"), ("lib", "$ORIGIN")):

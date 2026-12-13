@@ -46,11 +46,16 @@ else
 fi
 export SIRIUS_MESA_BACKPORTS SIRIUS_MESA_PKGS SIRIUS_MESA_SEL
 
+# Keep libcamera's IPA, the PipeWire camera plugin and its SPA runtime
+# compatible. The backports simple IPA can apply the factory colour matrices.
+SIRIUS_CAMERA_BACKPORTS=${SIRIUS_CAMERA_BACKPORTS:-1}
+SIRIUS_CAMERA_PKGS="libcamera-ipa libspa-0.2-libcamera libyaml-0-2 libegl1 libgles2 libvulkan1"
+
 # Shared base packages for every flavor: each build-*.sh runs
 # `apt-get install -y $SIRIUS_BASE_PKGS` first, then its flavor-only extras
 # (server: evtest/rfkill/auditd/kbd + Qt runtime; gnome:
 # gnome-core/gdm3/firmware). Flavor lines must not repeat these.
-SIRIUS_BASE_PKGS=${SIRIUS_BASE_PKGS:-"sudo openssh-server network-manager nano wpasupplicant bluez rmtfs tqftpserv qrtr-tools libbsd0 wireless-tools pipewire wireplumber modemmanager libqmi-utils mobile-broadband-provider-info iw $SIRIUS_AUDIO_PKGS $SIRIUS_VULKAN_PKGS $SIRIUS_MESA_SEL libva2 libva-drm2 vainfo systemd-timesyncd systemd-resolved util-linux-extra e2fsprogs cpio python3"}
+SIRIUS_BASE_PKGS=${SIRIUS_BASE_PKGS:-"sudo openssh-server network-manager nano wpasupplicant bluez rmtfs tqftpserv qrtr-tools libbsd0 wireless-tools pipewire wireplumber $SIRIUS_CAMERA_PKGS modemmanager libqmi-utils mobile-broadband-provider-info iw $SIRIUS_AUDIO_PKGS $SIRIUS_VULKAN_PKGS $SIRIUS_MESA_SEL libva2 libva-drm2 vainfo systemd-timesyncd systemd-resolved util-linux-extra e2fsprogs cpio python3"}
 export SIRIUS_BASE_PKGS
 
 # Shared service enables for every flavor: each build-*.sh runs
@@ -132,18 +137,23 @@ deb $MIRROR/debian trixie main contrib non-free non-free-firmware
 deb $MIRROR/debian trixie-updates main contrib non-free non-free-firmware
 deb $MIRROR/debian-security trixie-security main contrib non-free non-free-firmware
 EOF2
-  # backports 是 NotAutomatic（默认优先级 100），普通 install 不会选它。
-  # 这里只把上面 6 个 Mesa 包钉到 990，其余包仍留在 trixie，不会整体漂到 backports。
-  PREF=$R/etc/apt/preferences.d/sirius-mesa-backports
-  rm -f "$PREF"
-  if [ "$SIRIUS_MESA_BACKPORTS" = 1 ]; then
+  # Only the selected package families take precedence over trixie.
+  local prefs=$R/etc/apt/preferences.d
+  rm -f "$prefs/sirius-mesa-backports" "$prefs/sirius-camera-backports"
+  if [ "$SIRIUS_MESA_BACKPORTS" = 1 ] || [ "$SIRIUS_CAMERA_BACKPORTS" = 1 ]; then
     echo "deb $MIRROR/debian trixie-backports main contrib non-free non-free-firmware" >> $R/etc/apt/sources.list
-    # 只把这 6 个包钉到 backports（其余仍走 trixie）。backports 本身是 NotAutomatic，
-    # 不加这段的话普通 apt-get install 仍会选 trixie 的旧版。
-    mkdir -p $R/etc/apt/preferences.d
-    : > "$PREF"
+    mkdir -p "$prefs"
+  fi
+  if [ "$SIRIUS_CAMERA_BACKPORTS" = 1 ]; then
+    cat > "$prefs/sirius-camera-backports" <<'PREF_EOF'
+Package: src:libcamera src:pipewire
+Pin: release n=trixie-backports
+Pin-Priority: 990
+PREF_EOF
+  fi
+  if [ "$SIRIUS_MESA_BACKPORTS" = 1 ]; then
     for _p in $SIRIUS_MESA_PKGS; do
-      cat >> "$PREF" <<PREF_EOF
+      cat >> "$prefs/sirius-mesa-backports" <<PREF_EOF
 Package: $_p
 Pin: release n=trixie-backports
 Pin-Priority: 990

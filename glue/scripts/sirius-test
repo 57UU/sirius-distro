@@ -525,13 +525,47 @@ check "后置主摄 IMX363" video_node 'imx363 *-0010'
 check "后置副摄 S5K5E8YX" video_node 's5k5e8yx *-0018'
 check "前摄 S5K2T7SP" video_node 's5k2t7sp *-002d'
 
+check_camera_profiles() {
+    local model file bundled template=/usr/share/libcamera/ipa/simple/uncalibrated.yaml
+    check "Sirius 相机工具" test -x "$GLUE/libcamera/bin/sirius-isp"
+    check "Sirius 软件 ISP" test -r "$GLUE/libcamera/lib/libcamera/ipa/ipa_soft_simple.so"
+    check "libcamera 调校服务" systemctl is-active --quiet sirius-camera-ipa.service
+    local node label
+    for node in /dev/sirius-bps /dev/dma_heap/system /sys/bus/platform/devices/acb3000.isp/media[0-9]*; do
+        if [[ "$node" == /sys/* ]]; then node=/dev/${node##*/}; fi
+        check "本地相机访问 $node" test "$(stat -c %a "$node" 2>/dev/null)" = 666
+    done
+    for label in sirius-rear sirius-front; do
+        file=/run/sirius-glue/libcamera/calibration/$label/nvmem
+        if compgen -G "/sys/bus/nvmem/devices/$label*/nvmem" >/dev/null; then
+            check "拍照校准 $label" test "$(stat -c %s "$file" 2>/dev/null)" = 1903
+        else
+            skip "拍照校准 $label" "缺少 EEPROM，使用模组通用参数"
+        fi
+    done
+    for model in imx363 s5k5e8yx s5k2t7sp; do
+        file=/run/sirius-glue/libcamera/ipa/simple/$model.yaml
+        bundled=/run/sirius-glue/libcamera/ipa-0.7/simple/$model.yaml
+        if ! grep -qx 'sirius: 1' "$bundled" 2>/dev/null || ! grep -Fq 'ccm: [' "$bundled"; then
+            fail "libcamera $model" "Sirius IPA 未生成原厂调校"
+        elif ! grep -q 'blackLevel:' "$file" 2>/dev/null; then
+            fail "libcamera $model" "缺少黑电平配置"
+        elif [[ -f "$template" ]] && grep -q 'Ccm:' "$template" && ! grep -q 'ccm: \[' "$file"; then
+            fail "libcamera $model" "缺少色彩矩阵"
+        else
+            pass "libcamera $model 预览调校"
+        fi
+    done
+}
+check_camera_profiles
+
 # Both commands finish with the four-frame synthetic DMA-BUF test. Check
 # the driver's completion report as well as the userspace pixel checks.
 check_camera_isp() {
     local mode=dma label="离线 ISP / DMA-BUF 零拷贝 4 帧" output report rc
     if [ "$FULL" = 1 ]; then
         mode=verify
-        label="离线 ISP 六种分辨率 / 批处理 / DMA-BUF 零拷贝 4 帧"
+        label="离线 ISP 原厂调校 / 六种分辨率 / 批处理 / DMA-BUF 零拷贝 4 帧"
     fi
     if output=$(timeout -k 3s 30s "$GLUE/scripts/sirius-isp" "$mode" 2>&1); then
         report=${output##*$'\n'}

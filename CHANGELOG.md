@@ -13,7 +13,11 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ### 新增
 
+- kernel: 使用 AK7374 马达的 IMX363 主摄支持[预览连续自动对焦](docs/CAMERA.md#主摄预览连续自动对焦)。用 GNOME 相机选择普通主摄即可使用。
 - kernel: **前摄和后置副摄可用了**。三颗摄像头都支持约 30 fps 的 RAW10 采集和 libcamera 彩色预览。前摄支持 5184×3880 全幅和 2592×1940 合并模式。
+- kernel: 三颗摄像头支持[原厂调校拍照](docs/CAMERA.md#8-原厂调校拍照)。使用 Sirius libcamera 的应用可以直接拍照，PipeWire 应用可选择带 `Photo` 的相机来源。拍照时自动测光、合并三帧、校正颜色和暗角，使用 AK7374 的主摄支持单次自动对焦。
+- rootfs: GNOME 和 Server 上使用 libcamera 或 PipeWire 的相机应用会自动加载[预览调校](docs/CAMERA.md#libcamera-彩色预览流)，支持黑电平和随色温变化的色彩矩阵。两颗后摄可按名称区分。
+- kernel: 随镜像提供 Sirius 版 libcamera 和原生相机工具。使用 libcamera 0.7 的 PipeWire 预览可自动套用原厂曝光表、白平衡参考点和动态色彩矩阵。
 - kernel: 新增离线硬件 ISP 工具 `sirius-isp`，可通过原厂 vendor 固件将三颗摄像头的 RAW10 处理为彩色 P010，并支持跨进程零拷贝传帧。[使用说明](docs/CAMERA.md#7-离线硬件-isp)
 - system: **内核镜像内置 Venus VA-API 驱动**，支持 H.264、HEVC Main/Main10、VP8、VP9 硬解和 H.264、HEVC Main、VP8 硬编。升级后使用 Debian 的 libva 即可自动发现驱动。
 - system: 一键自检加入 VA-API，支持用 `sirius-test --vaapi --full` 单独测试 H.264 和 HEVC 硬编硬解。
@@ -21,10 +25,13 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 ### 变更
 
+- kernel: 加快相机 `Photo` 来源的全分辨率预览。主摄连续跟踪焦点，三颗相机均可通过 Adreno GPU 加速三帧合成和色彩处理。BPS 只在取景期间复用会话，停流后释放。
+- kernel: 本机所有账号都可以打开内置相机和使用单帧 BPS 调色，拍照无需 sudo 或加入 `video` 组。原始 EEPROM、批处理和调试接口仍限管理员使用。
 - system: GPU、IPA、功放和大部分音频、传感器固件改从原厂分区只读加载，内核镜像缩小约 9 MiB。扬声器校准改用本机出厂数据。升级前请保留原厂 `vendor`、`modem`、`dsp` 和 `persist` 分区。[固件来源](firmware/README.md)
 
 ### 修复
 
+- kernel: 修复主摄预览视角过窄的问题。2016×1512 合并模式现在保留全幅视野。
 - kernel: 修复后置主摄在息屏后无法启动、拍摄中途息屏后画面冻结的问题，并修正应用读取的像素速率和初始曝光上限。
 - kernel: 修复同时启动视频硬解和硬编时第二个任务失败的问题，支持 H.264 与 HEVC 硬件转码。
 - kernel: 修复 Venus 在 HEVC 播放结束时卡住、VP9 退出时固件异常的问题。

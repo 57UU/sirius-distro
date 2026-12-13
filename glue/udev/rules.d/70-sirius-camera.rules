@@ -1,2 +1,7 @@
-# libcamera's software ISP allocates its output buffers from the system heap.
-SUBSYSTEM=="dma_heap", KERNEL=="system", GROUP="video", MODE="0660"
+# Local camera clients need CAMSS, CCI sensors and lens, and DMA allocation.
+# Keep unrelated video devices (e.g. Venus) and raw EEPROM nodes unchanged.
+SUBSYSTEM=="media", KERNELS=="acb3000.isp", MODE="0666"
+SUBSYSTEM=="video4linux", KERNELS=="acb3000.isp", MODE="0666"
+SUBSYSTEM=="video4linux", KERNELS=="ac4a000.cci", MODE="0666"
+SUBSYSTEM=="dma_heap", KERNEL=="system", MODE="0666"
+SUBSYSTEM=="misc", KERNEL=="sirius-bps", MODE="0666"

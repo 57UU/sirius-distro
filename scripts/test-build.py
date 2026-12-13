@@ -177,6 +177,39 @@ esac
                 self.assertIsNone(r['work'])
 
 
+class CameraRootfsTests(unittest.TestCase):
+    def test_ipa_and_pipewire_packages_with_independent_backports(self):
+        with tempfile.TemporaryDirectory(prefix='camera-apt-', dir=SCRATCH) as name:
+            apt = Path(name) / 'etc/apt'
+            (apt / 'sources.list.d').mkdir(parents=True)
+            prefs = apt / 'preferences.d'
+            for camera, mesa in ((1, 1), (0, 1), (1, 0), (0, 0)):
+                with self.subTest(camera=camera, mesa=mesa):
+                    env = dict(os.environ, R=name, SIRIUS_MESA_BACKPORTS=str(mesa),
+                               SIRIUS_CAMERA_BACKPORTS=str(camera))
+                    env.pop('SIRIUS_BASE_PKGS', None)
+                    packages = subprocess.check_output([
+                        'bash', '-ec', '. rootfs/sirius-device.sh; sirius_apt_mirror; '
+                        'echo "$SIRIUS_BASE_PKGS"'
+                    ], cwd=REPO, text=True, env=env).split()
+                    self.assertIn('libcamera-ipa', packages)
+                    self.assertIn('libspa-0.2-libcamera', packages)
+                    self.assertIn('libvulkan1', packages)
+                    self.assertEqual((apt / 'sources.list').read_text().count('trixie-backports'),
+                                     int(camera or mesa))
+                    self.assertEqual((prefs / 'sirius-mesa-backports').exists(), bool(mesa))
+                    pin = prefs / 'sirius-camera-backports'
+                    self.assertEqual(pin.exists(), bool(camera))
+                    if camera:
+                        self.assertIn('Package: src:libcamera src:pipewire', pin.read_text())
+
+    def test_direct_libcamera_clients_find_generated_profiles(self):
+        etc = REPO / 'rootfs/overlay/etc'
+        for sensor in ('imx363', 's5k5e8yx', 's5k2t7sp'):
+            profile = Path(f'libcamera/ipa/simple/{sensor}.yaml')
+            self.assertEqual((etc / profile).readlink(), Path('/run/sirius-glue') / profile)
+
+
 class KernelIspTests(unittest.TestCase):
     kernel = Path(os.environ.get('KERNEL_SRC') or REPO / 'kernel/linux-sirius').resolve()
     driver = kernel / 'drivers/media/platform/qcom/sirius-icp'
@@ -293,6 +326,21 @@ class KernelIspTests(unittest.TestCase):
         name = subprocess.check_output(
             ['fdtget', output, '/soc@0/' + icp, 'firmware-name'], text=True).strip()
         self.assertEqual(name, kernel_build.ICP_FIRMWARE)
+
+        cci0 = 'cci@ac4a000/i2c-bus@0/'
+        cci1 = 'cci@ac4a000/i2c-bus@1/'
+        for eeprom in (cci0 + 'eeprom@54', cci1 + 'eeprom@51'):
+            self.assertEqual(cells(output, eeprom, 'read-only'), [])
+        lens = cci0 + 'camera-lens@c'
+        layout = cci0 + 'eeprom@54/nvmem-layout/'
+        self.assertEqual(cells(output, cci0 + 'camera@10', 'lens-focus'),
+                         cells(output, lens, 'phandle'))
+        self.assertEqual(cells(output, lens, 'nvmem-cells'),
+                         cells(output, layout + 'focus-range@44', 'phandle'))
+        self.assertEqual(cells(output, layout + 'focus-range@44', 'reg'), ['44', '4'])
+        self.assertEqual(cells(output, cci0 + 'camera@10', 'nvmem-cells'),
+                         cells(output, layout + 'module-id@9', 'phandle'))
+        self.assertEqual(cells(output, cci0 + 'camera@10', 'xiaomi,lens-module-id'), ['23'])
 
         for bus, addr, phy, lanes, reset in (
             (0, '10', 0, 4, 30), (1, '18', 1, 2, 23), (1, '2d', 2, 4, 9),

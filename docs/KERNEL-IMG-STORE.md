@@ -45,7 +45,7 @@ glue/
   manifest               # 构建时由 kernel/gen-glue-manifest.sh 生成
   bin/                   # adsprpcd、pd-mapper、uimsel/uimwatch、hexagonrpcd、ssccli、sirius-remodeset
   scripts/               # 设备脚本、生成器（sirius-kernel-glue）、sirius-glue-setup、CLI 工具
-  isp/                   # 离线 BPS 接口及 Unix socket DMA-BUF 工具
+  libcamera/             # ARM64 libcamera、软件 ISP、签名 IPA 和原生 sirius-isp 工具
   lib/                   # 私有运行库闭包（~7.6M），来源见 glue/lib/README.md
   vaapi/                 # 供 Debian libva 加载的 arm64 Venus 驱动和许可证
   units/                 # 设备 systemd unit（含 rmtfs drop-in、tmp.mount mask）
