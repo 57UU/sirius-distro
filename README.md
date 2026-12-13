@@ -92,7 +92,7 @@ sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -f ./kernel-3.1.tar.xz
 | Headphone    | Working       | Type-C passive analog |
 | Haptics      | Working       |      |
 | Microphone   | Working       | bottom + top |
-| Bluetooth    | Working       | [原厂蓝牙 5.0 固件](docs/BLUETOOTH.md) |
+| Bluetooth    | Working       | [doc](docs/BLUETOOTH.md) |
 | WiFi         | Working*      | 5GHz high latency with MFP on|
 | Modem/IPA    | Working       | single SIM only |
 | GPS/GNSS     | Working       | outdoor verified |
