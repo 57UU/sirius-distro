@@ -1,5 +1,5 @@
 [Unit]
-Description=Prepare Sirius runtime device configuration, speaker calibration and WiFi MAC
+Description=Prepare Sirius device configuration, Bluetooth NVM, speaker calibration and WiFi MAC
 DefaultDependencies=no
 After=systemd-remount-fs.service
 Before=systemd-udevd.service systemd-udev-trigger.service

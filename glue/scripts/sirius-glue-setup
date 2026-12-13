@@ -105,6 +105,14 @@ if [ -z "$persist" ]; then
         fi
     done
 fi
+# The QCA driver follows the NVM symlink into /run. Only patch a private
+# copy, never the factory filesystem or the system image.
+bt_root=${SIRIUS_GLUE_BLUETOOTH_ROOT:-/mnt/sirius-bluetooth}
+if ! python3 -IS "$GLUE/scripts/sirius-bt-nvm.py" "$bt_root/image/crnv21.bin" "$STATE" "$persist"; then
+    rm -f "$STATE/crnv21.bin"
+    log "factory Bluetooth NVM unavailable"
+fi
+
 # The speaker calibration belongs to this handset. Make it available before
 # udev probes TAS2557, without keeping the entire persist partition mounted.
 cal=$STATE/tas2557_cal.bin

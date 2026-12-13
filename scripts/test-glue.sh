@@ -42,7 +42,13 @@ OUT=$TMP/out1
 RUN=$TMP/run1
 ETC=$TMP/etc
 PERSIST=$TMP/persist
-mkdir -p "$OUT" "$RUN" "$ETC/systemd/network" "$PERSIST/audio"
+BT=$TMP/bluetooth
+mkdir -p "$OUT" "$RUN" "$ETC/systemd/network" "$PERSIST/audio" "$PERSIST/wlan_bt" "$BT/image"
+# Type 4 wrapper, BT block with one BD_ADDR tag, then a separate FM block.
+printf '\x04\x1a\0\0\x02\x12\0\0\x02\0\x06\0' > "$BT/image/crnv21.bin"
+printf '\0\0\0\0\0\0\0\0ABCDEF\x03\0\0\0' >> "$BT/image/crnv21.bin"
+cp "$BT/image/crnv21.bin" "$TMP/stock.bin"
+printf '\xA4\x10\x00\x22\x33\x44' > "$PERSIST/wlan_bt/bt.mac"
 printf 'this handset\n' > "$PERSIST/audio/tas2557_cal.bin"
 printf 'wlan0=025755085e10\n' > "$PERSIST/wlan_mac.bin"
 LEGACY=$ETC/systemd/network/10-wlan0.link
@@ -51,6 +57,7 @@ printf '[Match]\nOriginalName=wlan0\n\n[Link]\nMACAddress=02:57:55:08:5e:10\n' >
 setup_runtime() {
     SIRIUS_GLUE_ROOT=$FIX SIRIUS_GLUE_RUN_ROOT=$RUN \
         SIRIUS_GLUE_ETC_ROOT=$ETC SIRIUS_GLUE_PERSIST_ROOT=$PERSIST \
+        SIRIUS_GLUE_BLUETOOTH_ROOT=$BT \
         sh "$SETUP" 2>/dev/null
 }
 SIRIUS_GLUE_ROOT=$FIX SIRIUS_GLUE_RUN_ROOT=$RUN \
@@ -88,6 +95,34 @@ check "factory MAC drop-in" grep -qx 'MACAddress=02:57:55:08:5e:10' "$DROP"
 check "factory MAC disables generated MAC policy" grep -qx 'MACAddressPolicy=none' "$DROP"
 check "drop-in contains no Match override" test "$(grep -c '^\[Match\]' "$DROP" || true)" = 0
 check "exact legacy .link migrated" test ! -e "$LEGACY"
+
+NVM=$RUN/sirius-glue/crnv21.bin
+ADDR=$RUN/sirius-glue/bt.addr
+cp "$TMP/stock.bin" "$TMP/expected.bin"
+dd if="$PERSIST/wlan_bt/bt.mac" of="$TMP/expected.bin" bs=1 seek=20 conv=notrunc status=none
+check "NVM changes only the six address bytes" cmp -s "$NVM" "$TMP/expected.bin"
+check "NVM is private" test "$(stat -c %a "$NVM")" = 600
+check "reprobe uses the same address" grep -Fxq 'A4:10:00:22:33:44' "$ADDR"
+check "original Bluetooth NVM stays unchanged" cmp -s "$BT/image/crnv21.bin" "$TMP/stock.bin"
+for bad_addr in '\0\0\0\0\0\0' '\xff\xff\xff\xff\xff\xff' 'short' ''; do
+    printf '%b' "$bad_addr" > "$PERSIST/wlan_bt/bt.mac"
+    setup_runtime
+    check "invalid address uses fallback" grep -Fxq '02:57:55:08:5E:02' "$ADDR"
+    check "NVM has the fallback address" test "$(od -An -tx1 -j20 -N6 "$NVM" | tr -d ' \n')" = 025755085e02
+done
+rm "$PERSIST/wlan_bt/bt.mac"
+printf '\x03' | dd of="$BT/image/crnv21.bin" bs=1 seek=8 conv=notrunc status=none
+setup_runtime
+check "unexpected tag clears stale NVM" test ! -e "$NVM"
+head -c 25 "$TMP/stock.bin" > "$BT/image/crnv21.bin"
+setup_runtime
+check "truncated NVM is rejected" test ! -e "$NVM"
+rm "$BT/image/crnv21.bin"
+setup_runtime
+check "missing factory NVM is nonfatal" test ! -e "$NVM"
+cp "$TMP/stock.bin" "$BT/image/crnv21.bin"
+setup_runtime
+check "missing persist address uses fallback" grep -Fxq '02:57:55:08:5E:02' "$ADDR"
 
 units=0
 while read -r kind a b; do

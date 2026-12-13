@@ -26,6 +26,7 @@ FACTORY_MODEM = Path("/mnt/sirius-modem/image")
 FACTORY_DSP = Path("/mnt/sirius-dsp/adsp")
 ICP_FIRMWARE = "qcom/sdm710/sirius/CAMERA_ICP.elf"
 FACTORY_VENDOR = Path("/mnt/sirius-vendor")
+FACTORY_BLUETOOTH = Path("/mnt/sirius-bluetooth/image")
 SIRIUS = "qcom/sdm710/sirius"
 TAS_CAL = "ti/tas2557/tas2557_cal.bin"
 DTB = "sdm710-xiaomi-sirius.dtb"
@@ -36,12 +37,8 @@ FIRMWARE_FILES = {
     "qcom/a630_sqe.fw": "gpu/a630_sqe.fw",
     "st_fts_v521.ftb": "touch/st_fts_v521.ftb",
     f"{ATH10K}/firmware-5.bin": "ath10k/firmware-5.bin.WCN3990",
-    "qca/crbtfw21.tlv": "qca/ubuntu25-crbtfw21.tlv",
-    "qca/crnv21.bin": "qca/crnv21.bin.sirius",
     "regulatory.db": "regdb/regulatory.db",
     "regulatory.db.p7s": "regdb/regulatory.db.p7s",
-    f"{PYXIS}/adsp/libSuperSensor_skel.so": "rfsa-adsp/libSuperSensor_skel.so",
-    f"{PYXIS}/adsp/nuance.scd": "rfsa-adsp/nuance.scd",
 }
 
 # Relative to the unmodified MIUI vendor filesystem. Keep the kernel's
@@ -144,8 +141,6 @@ FACTORY_DSP_ADSP = (
 FIRMWARE_MD5 = {
     f"{ATH10K}/firmware-5.bin": "d16e3444f68ee48c548a891b9f9279e1",
     "qcom/a630_sqe.fw": "9f2540d789d9fd4699a566d97fcabded",
-    "qca/crbtfw21.tlv": "a590087df8f7ba34053956e9b5243bc9",
-    "qca/crnv21.bin": "3947c734ced07630d9c2c4ba48f72157",
 }
 
 
@@ -232,7 +227,9 @@ def stage_firmware(firmware):
     for name in FACTORY_DSP_ADSP:
         link(f"{PYXIS}/adsp/{name}", FACTORY_DSP / name)
 
-    # sirius-glue-setup stages only the local speaker calibration in tmpfs.
+    link("qca/crbtfw21.tlv", FACTORY_BLUETOOTH / "crbtfw21.tlv")
+    # sirius-glue-setup prepares per-device data in tmpfs before probe.
+    link("qca/crnv21.bin", "/run/sirius-glue/crnv21.bin")
     link(TAS_CAL, "/run/sirius-glue/tas2557_cal.bin")
 
     for name, expected in FIRMWARE_MD5.items():

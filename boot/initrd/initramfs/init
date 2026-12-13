@@ -79,6 +79,16 @@ bind_sysmod() {
                 echo "sysmod: factory dsp firmware unavailable on $_dsp_dev" > /dev/kmsg
             fi
         fi
+        if [ -L "$_root/mnt/sysmod/lib/firmware/qca/crbtfw21.tlv" ]; then
+            _bt_part="$(get_cmdline_param bluetooth_part)"
+            _bt_dev="/dev/${_bt_part:-mmcblk0p36}"
+            mkdir -p "$_root/mnt/sirius-bluetooth"
+            if mount -t vfat -o ro,nodev,nosuid,noexec,shortname=lower "$_bt_dev" "$_root/mnt/sirius-bluetooth"; then
+                echo "sysmod: mounted factory Bluetooth firmware from $_bt_dev" > /dev/kmsg
+            else
+                echo "sysmod: factory Bluetooth firmware unavailable on $_bt_dev" > /dev/kmsg
+            fi
+        fi
         mkdir -p "$_root/lib/firmware"
         if mount -o bind "$_root/mnt/sysmod/lib/firmware" "$_root/lib/firmware" 2>/dev/null; then
             echo "sysmod: bound firmware" > /dev/kmsg
@@ -135,7 +145,6 @@ if [ -z "$ROOT" ]; then
         while true; do sleep 300; done
     fi
     bind_sysmod /mnt
-    apply_persist_macs /mnt
     exec switch_root /mnt /sbin/init
     exit
 fi
@@ -179,7 +188,6 @@ if [ -n "$DEBUG" ]; then
     while true; do sleep 300; done;
 fi
 bind_sysmod /newroot
-apply_persist_macs /newroot
 exec switch_root /newroot /sbin/init
 
 echo "Failed to switch root" > /dev/kmsg

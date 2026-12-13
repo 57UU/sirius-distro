@@ -12,9 +12,9 @@ kernel (cmdline root=mmcblk0p81)
   +-- initrd：RNDIS 早联网（ssh 172.16.42.1）+ 挂 rootfs + switch_root
   +-- userdata rootfs：udev/systemd
   |     /usr/lib/modules/<ver>  <- bind /mnt/sysmod（mmcblk0p79，ro）
-  |     /usr/lib/firmware       <- 同上（modules + firmware 全在 system 分区）
+  |     /usr/lib/firmware       <- bind /mnt/sysmod/lib/firmware，ADSP 通过软链接读取原厂分区
   +-- remoteproc 起 ADSP（/lib/firmware/qcom/sdm710/pyxis/adsp.mbn）
-  +-- adsprpcd x3（After qrtr-ns/pd-mapper，ADSP_LIBRARY_PATH=pyxis/adsp）推送用户 PD 的 so
+  +-- hexagonrpcd 先注册传感器监听器，随后 adsprpcd 启动 root PD 和 audio PD 的监听器
   +-- APR 音频服务齐（q6core/AFE/ASM/ADM）-> 声卡 probe 出 card0（ADSP 没好会 defer/重试）
         +-- tas2557 probe：拉 tas2557_uCDSP.bin + ti/tas2557/tas2557_cal.bin
   +-- sirius-audio-init.service（After sound.target）：alsaucm 挂 Speaker 路由
@@ -27,10 +27,10 @@ kernel (cmdline root=mmcblk0p81)
 
 现象（修前）：no soundcards；q6core 报 Global_cal.acdb -2；每 40s USER-PD DOG 复位。
 
-根因三条（独立）：
+早期调试时做了三项调整。
 1. Global_cal.acdb 缺失：DT 点名 qcom/sdm710/pyxis/Global_cal.acdb，库里只有 sirius/Forte 版（md5 相同），改名装机即解。
-2. 缺 adsprpcd 三 daemon：ADSP 用户态不走 TFTP（inotify 铁证：4 启动周期零打开），用户 PD 的 so 靠 APPS 侧 adsprpcd 经 FastRPC 推。自编译 qualcomm/fastrpc，三 unit（rootpd/audiopd/sensorspd），ADSP_LIBRARY_PATH=pyxis/adsp。
-3. 缺 stock rfsa 件：sensor PD 要 libSuperSensor_skel 等 23 个，dsp 分区没有，从 AndroidBlobs sirius-user-9-9.8.22 取回。
+2. 启动 FastRPC 文件服务，向 ADSP 用户进程提供共享库。现有传感器服务由 [hexagonrpcd](SENSORS.md) 负责，音频和 root PD 仍使用 `adsprpcd`。
+3. 补齐 `dsp` 分区以外的 RFSA 文件。最初沿用了 Android 9 的整套文件，现已改用 MIUI 12.5 原厂 `vendor` 中的 21 项。
 
 验证：干净 reboot 后 140s+ 零 DOG，APR 齐（q6core/AFE/ASM/ADM/voice）。
 
@@ -46,7 +46,7 @@ Audio PD 通过 ADSP FastRPC 节点的 `memory-region` 使用独立的 8 MiB 远
 
 ## 5. 固件现状
 
-- initrd 只读挂载原厂分区。ADSP 目录中的 36 个文件来自 `dsp/adsp/`，另有 21 个 RFSA 文件来自 `vendor/lib/rfsa/adsp/`。保留旧版的 `libSuperSensor_skel.so` 和 `nuance.scd` 以兼容原有请求。
+- initrd 只读挂载原厂分区。ADSP 搜索目录只保留 58 个软链接，分别指向 36 个 DSP 库和程序、21 个 RFSA 文件及 1 份 AVS 配置。实机使用此目录启动后，五种传感器均能上报数据，PipeWire 静音播放正常，观察约 3 分钟未见 ADSP 看门狗复位。
 - Forte 全套、`pyxis/Global_cal.acdb` 和 `adsp_avs_config.acdb` 均从 `vendor/etc/acdbdata/` 读取。
 - `tas2557_uCDSP.bin` 指向 `vendor/firmware/tas2557_uCDSP_aac.bin`。glue 在 udev 启动前从只读 persist 的 `audio/tas2557_cal.bin` 读取本机校准，放入 `/run/sirius-glue/`，然后卸载 persist。系统不分发单台机器的校准数据。缺少校准时驱动使用默认参数。
 - 详细映射见[固件来源](../firmware/README.md)。

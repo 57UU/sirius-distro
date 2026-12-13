@@ -47,7 +47,7 @@ ROM / XBL / ABL                    固定入口，只认 boot 分区
 
 1. **单一归属**：文件只在一层存在，跨层仅靠窄接口（注入入口路径、挂载点、ABI 下限、首启清理）与服务名契约交互。
 2. **`boot` 不含 OS 内容**：内核、initrd、dtb、模块全部在 store；cmdline 从单一源文件渲染进 loader 默认环境与 store 启动配置，避免漂移。
-3. **store 只读、无状态、可重建**：`ro` 挂载（无 `noexec`），最小尺寸构建 + 首启扩容。唯一例外是引导期一次性迁移写（如补写工厂 MAC），必须 `remount rw` → 写后恢复 `ro` → 幂等且失败不阻塞启动。
+3. **store 只读、无状态、可重建**。最小尺寸构建，首启扩容后以 `ro` 挂载（无 `noexec`）。蓝牙 NVM 和本机地址在 `/run` 准备，启动时无需将 store 重新挂为可写。
 4. **降级不阻塞启动**：store 缺失、清单损坏或 ABI 不符时，记日志并跳过注入继续启动，保证 SSH / USB 网络救援通道可用。
 5. **工厂分区只读**：`persist` / `modem` 等校准分区永久 `ro` 挂载，不作为更新目标。
 
@@ -100,6 +100,6 @@ ROM / XBL / ABL                    固定入口，只认 boot 分区
 | 注入入口与清单 | `/usr/lib/systemd/system-generators/sirius-kernel-glue` → `glue/manifest`（schema v1） |
 | 只读默认值与首启清理 | `glue/run/**` → `/run/**`；`/etc/systemd/system-preset/50-sirius-glue.preset` |
 | 运行库 ABI 下限 | glibc ≥ 2.38 + GLib 2.x 家族 |
-| 工厂只读 | `persist`（`p68`，`ro` 挂载取 WiFi 出厂 MAC） |
+| 工厂只读 | `bluetooth`（p36）、`dsp`（p65）、`persist`（p68）、`modem`（p76）、`vendor`（p80），见[固件来源](../firmware/README.md) |
 | 构建入口 | `./build.sh initrd` / `boot` / `kernel` / `rootfs-{server,gnome}` |
 | 详细实现 | [KERNEL-IMG-STORE.md](KERNEL-IMG-STORE.md)、[U-BOOT.md](U-BOOT.md) |

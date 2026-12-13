@@ -2,7 +2,7 @@
 
 主线默认读不到出厂 MAC（`ath10k_snoc` 随机地址、`btqca` 缺省 `00:00:00:00:5A:AD`），因此采用**「从 `persist` 读出厂地址 + 自编 LAA 兜底」**双层机制（LAA：`wlan0 = 02:57:55:08:5E:01`、`hci0 = 02:57:55:08:5E:02`；分发镜像给其他机器前须更换）。
 
-> `persist`（`mmcblk0p68`，备份 `p69`，永久 `ro` 挂载）内出厂文件：`wlan_mac.bin`（`wlan0=482ca04bc60d`）、`wlan_bt/wlan.mac`、`wlan_bt/bt.mac`（6 字节，LSB-first）。
+> `sirius-glue-setup` 临时只读挂载 `persist`（默认 `mmcblk0p68`，备份 `p69`），从 `wlan_mac.bin` 和 `wlan_bt/bt.mac` 读取 Wi-Fi 和蓝牙地址。
 
 ## 1. WiFi（`wlan0`）
 
@@ -13,12 +13,12 @@
 
 ## 2. 蓝牙（`hci0`）
 
-- **NVM 兜底**：`firmware/qca/crnv21.bin.sirius`（→ `/lib/firmware/qca/crnv21.bin`）在 TLV tag 2（偏移 `0x14`，LSB-first）烤入 LAA；initrd 的 `apply_persist_macs` 校验 `bt.mac` 非零后，仅在 `0x14` 处不一致时短暂 `remount rw` 写入并立即恢复 `ro`。
-- **运行时校验/下发**：`glue/units/bt-addr.service`（`Before=bluetooth.service`）调用 `sirius-bt-addr`，对比 `btmgmt info` 与出厂地址，不一致时通过 `btmgmt --index 0 public-addr` 下发。
+- **启动时准备 NVM**。在 udev 和模块加载前，[`sirius-bt-nvm.py`](../glue/scripts/sirius-bt-nvm.py) 读取原厂 `bluetooth` 分区中的 `image/crnv21.bin`，确认第一个蓝牙标签为 6 字节的 BD_ADDR 后，把 `bt.mac` 的原始字节写到内存副本的偏移 `0x14`。地址缺失、长度不符、全零或全 FF 时用 `02:57:55:08:5E:02`。原厂分区和 system 均保持只读。
+- **运行时校验**。驱动读取 `/run/sirius-glue/crnv21.bin`。开机和重新探测时，`sirius-bt-addr` 用 `/run/sirius-glue/bt.addr` 核对控制器地址，需要时用 `btmgmt --index 0 public-addr` 下发。两个临时文件均仅允许 root 读写。
 
 ## 3. 踩坑记录
 
 - **`btmgmt` 卡死**：`stdin=/dev/null` 时 `btmgmt` 无视 `SIGTERM` 永久挂起，必须用 `timeout -s KILL` 包装。
-- **运行时禁改 power**：`bluetoothd` 运行中执行 `btmgmt power off/on` 会把 WCN3990 地址重置回缺省；启停走 `systemctl stop/start bluetooth`。
+- **蓝牙开关**。旧配置下直接执行 `btmgmt power off/on` 曾重置地址。使用原厂固件后，通过 BlueZ 连续开关三次均保留了本机地址。
 - **时序窗口**：`public-addr` 仅在 pre-config 阶段有效（`power on` 后报 `0x0b Rejected`）；`bluetoothctl` 可能显示 BlueZ 缓存假象，以 `btmgmt info` / `hciconfig` 为准。
 - **进程匹配**：`pkill -f btmgmt` 会误杀自身 shell，改用 `pkill -9 -x btmgmt`。

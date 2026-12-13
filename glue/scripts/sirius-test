@@ -373,6 +373,9 @@ for m in hci_uart btqca ath10k_snoc qcom_smb2_tcpm; do
 done
 
 section "固件"
+check "原厂 bluetooth 分区只读挂载" sh -c 'findmnt -nr -o OPTIONS -M /mnt/sirius-bluetooth | grep -Eq "(^|,)ro(,|$)"'
+check "蓝牙补丁来自原厂分区" test /lib/firmware/qca/crbtfw21.tlv -ef /mnt/sirius-bluetooth/image/crbtfw21.tlv
+check "蓝牙 NVM 使用内存副本" test /lib/firmware/qca/crnv21.bin -ef /run/sirius-glue/crnv21.bin
 check "原厂 vendor 分区只读挂载" sh -c 'findmnt -nr -o OPTIONS -M /mnt/sirius-vendor | grep -Eq "(^|,)ro(,|$)"'
 check "原厂 vendor 固件链接可解析" sh -c '
     test -L /lib/firmware/qcom/sdm710/pyxis/ipa_fws.mbn &&
@@ -622,7 +625,7 @@ check "hci0 控制器" test -d /sys/class/bluetooth/hci0
 if command -v bluetoothctl >/dev/null 2>&1; then
     addr=$(bluetoothctl show 2>/dev/null | sed -n 's/.*Controller \([0-9A-Fa-f:]\{17\}\).*/\1/p' | head -1)
     if [ -n "$addr" ] && [ "$addr" != "00:00:00:00:00:00" ]; then
-        pass "蓝牙地址已设置 ($addr)"
+        check "蓝牙地址与启动配置一致" grep -Fixq "$addr" /run/sirius-glue/bt.addr
     else
         fail "蓝牙地址未设置"
     fi

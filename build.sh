@@ -137,7 +137,8 @@ cmd_boot() {
 cmd_kernel() {
   # Firmware links and the initrd that mounts their providers must ship together.
   if [[ -z ${INITRD:-} && ( ! -f "$SCRATCH/initrd.cpio.gz" ||
-        "$DISTRO/boot/initrd/initramfs/init" -nt "$SCRATCH/initrd.cpio.gz" ) ]]; then
+        "$DISTRO/boot/initrd/initramfs/init" -nt "$SCRATCH/initrd.cpio.gz" ||
+        "$DISTRO/boot/initrd/initramfs/init_functions.sh" -nt "$SCRATCH/initrd.cpio.gz" ) ]]; then
     cmd_initrd
   fi
   local kernel=${KERNEL_SRC:-$DISTRO/kernel/linux-sirius}

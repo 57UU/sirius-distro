@@ -37,7 +37,7 @@ sudo /mnt/sysmod/glue/scripts/sirius-isp verify-tuning
 - **glue 服务**：常驻 unit active、oneshot `Result=success`、timer active、
   主守护进程确实从 `/mnt/sysmod/glue/bin` 运行
 - **运行时配置**：`sirius-glue-setup` 执行结果、udev/modules-load/tmpfiles/network 软链、工厂 WiFi MAC drop-in（没有工厂数据或存在用户主 `.link` 时 SKIP）、`/dev/qrtr0`、ALSA UCM
-- **模块/固件** 覆盖 WiFi、蓝牙、rmtfs、GPU、触屏、音频与管制数据库，检查原厂 vendor 的只读挂载与固件软链接。缺少可选的 TAS2557 本机校准时记为 SKIP。
+- **模块/固件** 覆盖 WiFi、蓝牙、rmtfs、GPU、触屏、音频与管制数据库，检查原厂 vendor 和 bluetooth 分区的只读挂载、固件软链接及蓝牙 NVM 的内存副本。缺少可选的 TAS2557 本机校准时记为 SKIP。
 - **传感器（SSC）**：`sirius-sensors`、runtime 树、加速度计（三轴合加速度≈9.8，不受摆放方向影响）、磁力计、指南针
 - **音频/显示/输入/相机**：server 版 logind 的实际电源键短按策略为 ignore（交给 Orbital）、声卡、PipeWire sink、DSI connected、触摸/按键软链、CAMSS 的 `msm_vfe0_video0` 采集节点，以及 IMX363、S5K5E8YX、S5K2T7SP 三颗传感器的 V4L2 子设备
 - **libcamera 预览** 检查原生工具、软件 ISP、调校服务和三颗相机的原厂配置标记、黑电平及色彩矩阵。另检查本机相机访问权限和主摄、前摄的校准缓存。旧系统缺少 IPA 模板时使用随镜像提供的模板。自检不会启动预览或拍照。实拍验证见[原厂调校拍照](CAMERA.md#8-原厂调校拍照)。

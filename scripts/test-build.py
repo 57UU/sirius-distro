@@ -272,9 +272,15 @@ class KernelIspTests(unittest.TestCase):
         init = (REPO / 'boot/initrd/initramfs/init').read_text()
         self.assertIn('get_cmdline_param vendor_part', init)
         self.assertIn('mmcblk0p80', init)
+        self.assertIn('get_cmdline_param bluetooth_part', init)
+        self.assertIn('mmcblk0p36', init)
+        self.assertIn('mount -t vfat -o ro,nodev,nosuid,noexec,shortname=lower "$_bt_dev" "$_root/mnt/sirius-bluetooth"', init)
+        self.assertNotIn('remount,rw', (REPO / 'boot/initrd/initramfs/init_functions.sh').read_text())
         self.assertIn(f'mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$_vendor_dev" "$_root{vendor}"', init)
         self.assertLess(init.index('mount -t ext4 -o ro,noload'), init.index('mount -o bind "$_root/mnt/sysmod/lib/firmware"'))
         expected = {
+            'qca/crbtfw21.tlv': Path('/mnt/sirius-bluetooth/image/crbtfw21.tlv'),
+            'qca/crnv21.bin': Path('/run/sirius-glue/crnv21.bin'),
             kernel_build.ICP_FIRMWARE: vendor / 'firmware/CAMERA_ICP.elf',
             'qcom/sdm710/sirius/s5k2t7sp.bin': vendor / 'lib/camera/com.qti.sensormodule.s5k2t7sp.bin',
             f'{pyxis}/ipa_fws.mbn': vendor / 'firmware/ipa_fws.mdt',
@@ -294,6 +300,12 @@ class KernelIspTests(unittest.TestCase):
             expected[f'{pyxis}/{name}'] = vendor / 'firmware' / name
         for name in kernel_build.VENDOR_RFSA:
             expected[f'{pyxis}/adsp/{name}'] = vendor / 'lib/rfsa/adsp' / name
+        for name in kernel_build.FACTORY_DSP_ADSP:
+            expected[f'{pyxis}/adsp/{name}'] = Path('/mnt/sirius-dsp/adsp') / name
+        # The ADSP search directory must contain only factory links.
+        adsp = firmware / pyxis / 'adsp'
+        self.assertEqual({p.name for p in adsp.iterdir()},
+                         {Path(dest).name for dest in expected if dest.startswith(f'{pyxis}/adsp/')})
         for dest, target in expected.items():
             with self.subTest(dest=dest):
                 self.assertEqual((firmware / dest).readlink(), target)
