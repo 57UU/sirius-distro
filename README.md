@@ -155,33 +155,7 @@ charging / battery profile / SMB1355: see `docs/CHARGING.md`.
 
 # 构建
 
-```bash
-./build.sh initrd        # initramfs  -> workspace/build/initrd.cpio.gz
-./build.sh boot          # U-Boot     -> build/boot.img
-./build.sh kernel        # 生成 build/kernel-<版本>.img 和 build/kernel-<版本>.tar.xz
-./build.sh libcamera     # 单独编译 ARM64 相机组件到 build/libcamera/
-./build.sh vaapi         # 可选重编 Venus 用户态驱动 -> build/vaapi/，更新预编译件见 glue/vaapi/README.md
-./build.sh ffmpeg        # 可选的独立 FFmpeg 和 ffprobe，源码包与依赖见 src/ffmpeg/README.md
-./build.sh rootfs-gnome  # GNOME rootfs -> build/debian-trixie-sirius-gnome-<日期时间>.simg
-./build.sh rootfs-server # server rootfs -> build/debian-trixie-sirius-server-<日期时间>.simg
-./build.sh rootfs-gnome --no-tmp # 改用 workspace/build/rootfs/，保留工作树
-./build.sh all           # initrd -> boot -> kernel -> 两个 rootfs
-./build.sh clean         # 清理 workspace/build/ 下的中间产物
-```
-
-`kernel` 目标需要 `patchelf`、GNU `tar` 和 `xz`，并须通过 `sudo ./build.sh kernel` 或免密 sudo 取得 root 权限。镜像里的 glue 必须是 root 所有。内核构建会编译 `src/libcamera` 子模块并打包相机运行库，依赖与交叉编译配置见[相机组件构建](docs/CAMERA.md#构建相机组件)。
-system 镜像包含 Venus VA-API 驱动。新构建的 GNOME 和 Server rootfs 默认安装 `libva2`、`libva-drm2` 和 `vainfo`，可直接运行
-`vainfo --display drm --device /dev/dri/renderD128`，详见 [VA-API](docs/VENUS-NOTES.md#4-va-api)。
-设备守护进程依赖 rootfs 的 glibc（≥2.38）和 GLib 家族。VA-API 插件使用 Debian 的 libva、libdrm 和 C++ 运行库，见
-[docs/KERNEL-IMG-STORE.md](docs/KERNEL-IMG-STORE.md) §4。
-
-- 最终产物在 `build/`。
-- 日志在 `workspace/build/logs/`
-- base、initrd、U-Boot 在 `workspace/build/`
-
-`/tmp` 是 tmpfs 时可减少包安装的同步写盘等待；GNOME 构建和打包同时占用约 8–10 GiB，
-
-`./build.sh kernel` 在 `kernel/linux-sirius/` 增量构建 Image、Sirius DTB 和模块，再生成 system 分区镜像及发布归档。首次构建没有 `.config` 时使用 `sdm710-xiaomi-sirius_defconfig`。沿用旧配置时，请启用 `CONFIG_VIDEO_IMX363=m`、`CONFIG_VIDEO_S5K_SIRIUS=m` 和 `CONFIG_VIDEO_QCOM_SIRIUS_ICP=m`。CAMSS 需要等三颗传感器都绑定后才能完成媒体图注册。构建不依赖手机、Android SDK 或原厂 vendor 镜像。
+Refer to [build doc](docs/BUILD.md).
 
 
 # Acknowledgements
@@ -205,13 +179,8 @@ initrd userspace: busybox
 
 # License
 
-本仓库本身是一个系统集成与构建编排工程（mere aggregation）。
+This repository is a system integration and build orchestration project (mere aggregation).
 
-- **本仓库原创内容（MIT License）**：  
-  仓库中原创的构建脚本（`build.sh`、`rootfs/`、`kernel/build-kernel-img.py`）、自研工具与脚本（`src/`、`glue/scripts/`）、systemd units、配置文件及文档（`docs/`、`README.md`）均采用 [MIT License](LICENSE) 开源。本仓库仅对各组件进行镜像打包与编排，不与 GPL 组件构成代码级派生关系，因此本仓库原创部分按 MIT 独立授权。
-- **子模块与第三方开源组件（遵循各自原许可证）**：  
-  - Linux 子模块中的 `drivers/media/platform/qcom/sirius-icp/` 和 `src/libcamera/` 子模块按各文件中的许可声明使用。驱动保留 Qualcomm 下游 HFI 头文件的原许可声明。
-  - `kernel/linux-sirius/`（GPL-2.0）、`uboot/`（GPL-2.0+）、`orbital/orbital-src/`、`boot/initrd/` 等子项目及第三方源码均保留并遵循其原有的开源许可证。
-  - `boot/` 与 `glue/bin/`、`glue/lib/` 中包含的第三方预编译二进制/运行库（以及 Release 镜像中的 Debian rootfs 软件包）各自受其上游许可证（如 GPL/LGPL/BSD 等）约束；对应源码可通过本仓库 submodules 或上文 Acknowledgements 中的上游仓库获取。
-- **设备固件（`firmware/`）**：  
-  设备专有固件归原版权方所有。多数固件由手机原厂分区只读提供，保留在镜像中的文件及原因见[固件清单](firmware/README.md)。
+- **Original content**: build scripts (`build.sh`, `rootfs/`, `kernel/build-kernel-img.py`), in-house tools (`src/`, `glue/scripts/`), systemd units, configs, and docs are under the [MIT License](LICENSE).
+- **Third-party components**: submodules (`kernel/linux-sirius/`, `uboot/`, `boot/initrd/`, etc.), third-party sources, and prebuilt binaries in `boot/`, `glue/bin/`, `glue/lib/` keep their upstream licenses (GPL-2.0, GPL-2.0+, etc.).
+- **Device firmware**: proprietary firmware belongs to its original owners; most is read-only from the phone's stock partitions, see the [firmware list](firmware/README.md).
