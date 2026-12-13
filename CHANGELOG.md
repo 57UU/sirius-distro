@@ -4,7 +4,6 @@
 
 注意：本页的更新日志应当存放一些通俗显著的更新内容，而非技术更新或者内部优化，请勿搬运git log记录。
 
-change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome版本下xx的问题
 
 本文档格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 本项目遵循[语义化版本规范](https://semver.org/spec/v2.0.0.html)。
@@ -27,7 +26,7 @@ change分为三大部分：boot,kernel,rootfs，例如 rootfs.gnome: 修复gnome
 
 - kernel: 加快相机 `Photo` 来源的全分辨率预览。主摄连续跟踪焦点，三颗相机均可通过 Adreno GPU 加速三帧合成和色彩处理。BPS 只在取景期间复用会话，停流后释放。
 - kernel: 本机所有账号都可以打开内置相机和使用单帧 BPS 调色，拍照无需 sudo 或加入 `video` 组。原始 EEPROM、批处理和调试接口仍限管理员使用。
-- system: GPU、IPA、功放和大部分音频、传感器固件改从原厂分区只读加载，内核镜像缩小约 9 MiB。扬声器校准改用本机出厂数据。升级前请保留原厂 `vendor`、`modem`、`dsp` 和 `persist` 分区。[固件来源](firmware/README.md)
+- system: GPU、IPA、功放和大部分音频、传感器固件改从原厂分区只读加载，内核镜像缩小约 9 MiB。扬声器校准改用本机出厂数据。请保留原厂 `vendor`、`modem`、`dsp` 和 `persist` 分区。（简单来说就是 **要求底包是MIUI V12.5**，一般来说之前没有装过别的旧版原厂系统就没关系）
 
 ### 修复
 

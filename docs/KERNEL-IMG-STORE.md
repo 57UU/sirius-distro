@@ -43,6 +43,7 @@
 glue/
   ABI                    # 当前 "1"（manifest schema 版本）
   manifest               # 构建时由 kernel/gen-glue-manifest.sh 生成
+  bionic/                # 构建时解包的 ARM32 Android 链接器、运行库和许可说明
   bin/                   # adsprpcd、pd-mapper、uimsel/uimwatch、hexagonrpcd、ssccli、sirius-remodeset
   scripts/               # 设备脚本、生成器（sirius-kernel-glue）、sirius-glue-setup、CLI 工具
   libcamera/             # ARM64 libcamera、软件 ISP、签名 IPA 和原生 sirius-isp 工具
@@ -64,6 +65,7 @@ glue/
 
 ## 4. 运行库与打包策略
 
+- **ARM32 Bionic** 随内核镜像安装到 `/mnt/sysmod/glue/bionic/`。构建时从 `bionic/bionic-arm32.tar.xz` 解包，独立于 Debian 的 `glue/bin` 和 `glue/lib`，不参与 RPATH 改写。详见[运行库来源和用法](../bionic/README.md)。
 - **VA-API 插件**随 `glue/vaapi/` 原样打包。它由 Debian 的 libva 加载，使用宿主进程的图形栈与 C++ 运行库，不设置私有 RUNPATH。开机时 `sirius-vaapi.conf` 用 tmpfiles 的 `L` 规则在 `/usr/lib/aarch64-linux-gnu/dri/` 建立 MSM 和 Venus 两个入口，保留管理员和发行版提供的同名文件。详见 [预编译件维护说明](../glue/vaapi/README.md)。
 - **RPATH 代替 `LD_LIBRARY_PATH`**：`kernel/build-kernel-img.py` 打包时用 `patchelf` 给 staging 树 ELF 写 RPATH（`bin` → `$ORIGIN/../lib`，`lib` → `$ORIGIN`），不污染 unit 内 `exec` 的 rootfs 程序（`iw`/`bluetoothctl` 等）。新增库需放实名 SONAME `.so` 进 `glue/lib`，刷机后用 `ldd /mnt/sysmod/glue/bin/* | grep 'not found'` 自检。
 - **manifest schema v1**：支持 `abi`、`unit`、`dropin`、`wants`、`run` 五类指令（未知行记日志忽略）；生成器只写 `/run/systemd/generator/`，`sirius-glue-setup.service` 负责 `/run/` 配置（重跑时依 `/run/sirius-glue/links` 清理旧链接）。

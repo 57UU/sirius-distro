@@ -123,8 +123,8 @@ description: >-
    git push origin HEAD v<版本>
    ```
 2. 生成中英文 Release Notes，保存到 `workspace/build/release-v<版本>-notes.md`。按本次 CHANGELOG 撰写更新说明，在中文、英文说明末尾分别保留「📦 下载与刷机方式」和「📦 Downloads & Flashing」。仅发布 system OTA 时也要保留这两节。
-   - 列出本版附件。如果首次安装还需旧版的 `boot.img` 和 rootfs，给出兼容版本的下载链接。按本次兼容范围写明手机端在线及本地升级、Fastboot 单刷 system、全新安装或跨版本全量刷机的方法。
-   - 中文在线升级示例用 `sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py -p`，英文用 `sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py`。若旧系统缺少脚本或相应选项，给出当前发布标签下的脚本下载地址，首次运行也遵循同一语言约定。离线升级使用 `-f`。
+   - 中文节直接套用 [reference/install.md](./reference/install.md) 模板：列出本版附件，把模板中的版本号、脚本标签以及 `boot.img` 等链接替换为本次 Release 的内容，按本次兼容范围写清手机端在线及本地升级、Fastboot 单刷 system、全新安装或跨版本全量刷机。
+   - 英文节按中文节的结构翻译。中文在线升级示例用 `-p`，英文不用；
 3. 使用 `gh` 创建正式 Release（必须为正式版，不加 `--prerelease` / `--draft`）：
    - 仅发内核 / system OTA 更新时：
      ```bash

@@ -364,6 +364,19 @@ class KernelArchiveTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
+    def test_bionic_runtime_layout(self):
+        runtime = self.root / 'glue/bionic'
+        runtime.parent.mkdir()
+        kernel_build.stage_bionic(runtime)
+        self.assertEqual({p.name for p in runtime.iterdir()}, {'bin', 'lib', 'notices', 'vendor'})
+        self.assertEqual({p.name for p in (runtime / 'bin').iterdir()}, {'linker'})
+        self.assertTrue(os.access(runtime / 'bin/linker', os.X_OK))
+        for name in ('libc.so', 'libdl.so', 'libm.so', 'libc++.so', 'libprotobuf-cpp-full.so'):
+            self.assertTrue((runtime / 'lib' / name).is_file(), name)
+        for name in ('runtime.html.gz', 'vndk.current.html.gz', 'libprotobuf-cpp-full.so.txt'):
+            self.assertTrue((runtime / 'notices' / name).is_file(), name)
+        self.assertEqual((runtime / 'vendor').readlink(), Path('/mnt/sirius-vendor'))
+
     def test_archive_replaces_previous_file_and_contains_only_image(self):
         for directory, image_name, archive_name in (
             ('build', 'kernel-3.1+.img', 'kernel-3.1+.tar.xz'),

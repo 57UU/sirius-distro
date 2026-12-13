@@ -279,7 +279,7 @@ ffmpeg -f rawvideo -pixel_format p010le -video_size 4032x3024 -i main.p010 \
 
 ### 构建相机组件
 
-[57UU/libcamera](https://github.com/57UU/libcamera) 子模块以 v0.7.1 为基线。`src/ipa/simple/sirius/` 维护共享的 Chromatix 和测光算法，`src/libcamera/pipeline/simple/` 管理采集、路由、单次测光和对焦，其 `sirius/` 目录负责多帧处理和硬件 BPS。`src/apps/sirius-isp/` 提供命令行客户端与离线诊断。设备的 ISP 工具无需 Python 或 Android 运行库。
+[57UU/libcamera](https://github.com/57UU/libcamera) 子模块以 v0.7.1 为基线。`src/ipa/simple/sirius/` 维护共享的 Chromatix 和测光算法，`src/libcamera/pipeline/simple/` 管理采集、路由、单次测光和对焦，其 `sirius/` 目录负责多帧处理和硬件 BPS。`src/apps/sirius-isp/` 提供命令行客户端与离线诊断。设备的 ISP 工具无需 Python 或 Android 运行库。ARM32 Bionic 作为独立组件保留。
 
 Debian 13 ARM64 主机安装 `build-essential meson ninja-build pkg-config openssl python3-yaml python3-ply python3-jinja2`，以及目标架构开发包 `libudev-dev libyaml-dev libssl-dev libegl-dev libgles-dev`。在 Debian amd64 上交叉编译时启用 arm64 多架构，开发包加 `:arm64` 后缀，另需 `dpkg-dev crossbuild-essential-arm64`。其他主机可用 `LIBCAMERA_CROSS_FILE` 指定带 ARM64 sysroot 的 Meson 配置。构建 Photo 的 GPU 加速路径还需要主机 `glslang-tools` 和目标端开发包 `libvulkan-dev`（交叉编译时加 `:arm64`）。缺少任一依赖时只编译 CPU 路径。Vulkan 版运行时依赖 `libvulkan1` 和 Mesa Turnip。
 

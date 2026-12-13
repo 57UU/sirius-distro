@@ -4,20 +4,23 @@
 内核源码在 [57UU/linux-sirius](https://github.com/57UU/linux-sirius)（分支 `feat/sirius-7.3`），
 
 ```text
-boot/       U-Boot 启动镜像（uboot/sirius-build.sh 打包）以及initrd源码
-firmware/   需随镜像分发的少量固件及原厂分区映射说明
-rootfs/     rootfs 烘焙：overlay（开机会拷进 / 的文件）+ 构建脚本
-src/        自研源码、第三方源码获取说明
-orbital/    上游仪表盘（获取说明，用于server系统的简易管理GUI）
-kernel/     内核区：build-kernel-img.py（system 镜像打包）+ linux-sirius/（上游内核submodule，57UU/linux-sirius feat/sirius-7.3，需git submodule update --init）
-glue/       内核/设备耦合 userspace 层（unit/脚本/设备守护二进制/私有运行库/Sensor Core 配置/自检脚本/udev/模块加载/ALSA UCM/运行期配置/manifest）：随内核镜像打进 system 分区，升级内核相关服务只刷 system
+boot/       U-Boot 启动镜像以及initrd源码
+bionic/     ARM32 Android 运行库归档
+firmware/   少量固件及原厂分区映射说明
+rootfs/     rootfs 烘焙：overlay
+src/        自研源码、第三方源码
+orbital/    上游仪表盘
+kernel/     内核区：system 镜像打包 + linux-sirius
+glue/       内核/设备耦合 userspace 层：随内核镜像打进 system 分区，升级内核相关服务只刷 system
 docs/       相关文档以及一些修复经验
 ```
 制作过程：https://blog.57u.tech/2026/03/18/install-linux-on-android-device-mi8se/
 
 # 刷机指南
 从正式 Release 下载 `boot.img`、`kernel.tar.xz` 和 rootfs 镜像（`debian-xxx`）。
-**请保留兼容 MIUI V12.5.1.0 的原厂 `vendor`、`modem`、`dsp` 和本机 `persist` 分区。** 启动时需要从这些分区读取 GPU、音频、网络、相机固件及校准数据。详见[固件来源](firmware/README.md)。
+
+请保留兼容 MIUI V12.5.1.0 的原厂 `vendor`、`modem`、`dsp` 和本机 `persist` 分区。（简单来说就是 **要求底包是MIUI V12.5**，一般来说之前没有装过别的旧版原厂系统就没关系），
+启动时需要从这些分区读取 GPU、音频、网络、相机固件及校准数据。详见[固件来源](firmware/README.md)。
 
 解锁 bootloader 并进入 Fastboot 模式。
 

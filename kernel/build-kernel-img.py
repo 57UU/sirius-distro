@@ -18,6 +18,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 
 DISTRO = Path(__file__).resolve().parent.parent
+BIONIC_ARCHIVE = DISTRO / "bionic/bionic-arm32.tar.xz"
 FIRMWARE = DISTRO / "firmware"
 PYXIS = "qcom/sdm710/pyxis"
 ATH10K = "ath10k/WCN3990/hw1.0"
@@ -239,6 +240,13 @@ def stage_firmware(firmware):
             raise ValueError(f"md5 mismatch: {name}")
 
 
+def stage_bionic(destination):
+    print("=== Bionic: private ARM32 runtime ===", flush=True)
+    destination.mkdir()
+    run("tar", "-xJf", BIONIC_ARCHIVE, "--no-same-owner", "-C", destination)
+    (destination / "vendor").symlink_to(FACTORY_VENDOR)
+
+
 def stage_glue(source, glue):
     print("=== glue: kernel-coupled userspace layer ===", flush=True)
     shutil.copytree(source, glue, symlinks=True,
@@ -275,6 +283,9 @@ def stage_glue(source, glue):
     if not patched:
         raise ValueError("glue contains no ELF files to patch")
     print(f"glue RPATH: patched {patched} ELF files", flush=True)
+
+    # The Android linker handles its own libraries. Keep them out of patchelf.
+    stage_bionic(glue / "bionic")
     manifest = glue / "manifest"
     run("bash", DISTRO / "kernel/gen-glue-manifest.sh", source, manifest)
 
