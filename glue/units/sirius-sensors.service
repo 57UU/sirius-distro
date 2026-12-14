@@ -7,10 +7,12 @@ Documentation=https://github.com/linux-msm/hexagonrpc
 After=qrtr-ns.service
 Before=adsprpcd-audiopd.service adsprpcd-rootpd.service
 Wants=qrtr-ns.service
-ConditionPathExists=/dev/fastrpc-adsp-secure
 
 [Service]
 Type=simple
+# FastRPC registers asynchronously. Give it time to appear, then skip the
+# listener if the ADSP is unavailable instead of looping on Restart=.
+ExecCondition=/usr/bin/udevadm wait --timeout=10 /dev/fastrpc-adsp-secure
 # Private libraries (libhexagonrpc/libssc/libprotobuf-c) live in
 # /mnt/sysmod/glue/lib; RPATH written at image build time finds them, so the
 # rootfs only needs the distro glibc.

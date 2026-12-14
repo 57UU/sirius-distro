@@ -145,6 +145,15 @@ while read -r kind a b; do
 done < "$FIX/manifest"
 check "at least one unit linked" test "$units" -gt 0
 
+for target in multi-user.target system-update.target; do
+    check "ADSP sensor listener enabled for $target" test \
+        "$OUT/$target.wants/sirius-sensors.service" -ef "$FIX/units/sirius-sensors.service"
+done
+check "wait for late FastRPC registration" grep -Fxq \
+    'ExecCondition=/usr/bin/udevadm wait --timeout=10 /dev/fastrpc-adsp-secure' "$OUT/sirius-sensors.service"
+check "no early FastRPC check before the wait" test -z \
+    "$(grep -Fx 'ConditionPathExists=/dev/fastrpc-adsp-secure' "$OUT/sirius-sensors.service" || :)"
+
 check "charge limit CLI shipped" test -x "$FIX/scripts/sirius-charge-limit"
 check "charge limit restore enabled at boot" test -L "$OUT/multi-user.target.wants/sirius-charge-limit.service"
 check "skip restore without saved thresholds" grep -Fxq \

@@ -44,8 +44,11 @@ audio/root PD。
 4. `/run/sirius-qcom/socinfo` ← `mount --bind /sys/devices/soc0`；
 5. `/run/sirius-qcom/dsp` ← 软链到 `/lib/firmware/qcom/sdm710/pyxis/adsp`。
 
-unit：`glue/units/sirius-sensors.service`（无 `[Install]`，启用关系在
-`units.enable`）。旧的 `hexagonrpcd.service` 已从 rootfs overlay 删除。
+`glue/units.enable` 在正常启动（`multi-user.target`）和离线更新
+（`system-update.target`）时都会启动 `sirius-sensors.service`。离线更新期间
+内核仍会启动 ADSP，缺少传感器文件服务时，`sensor_process` 初始化可能在约
+40 秒后超时，触发 ADSP 重启。服务最多等待 FastRPC 设备节点 10 秒，
+节点仍未出现时跳过启动。更新程序可以并行运行。
 
 ## 读数据
 

@@ -6,6 +6,8 @@ sirius-glue-setup.service        sysinit.target
 adsprpcd-audiopd.service        multi-user.target
 adsprpcd-rootpd.service         multi-user.target
 sirius-sensors.service          multi-user.target
+# Offline updates skip multi-user.target, but the ADSP sensor watchdog still runs.
+sirius-sensors.service          system-update.target
 sirius-camera-ipa.service       multi-user.target
 sirius-charge-limit.service     multi-user.target
 bt-addr.service                 bluetooth.service
