@@ -1,7 +1,6 @@
 # sirius-distro
 
 小米 8 SE（sirius / sdm710）Linux 发行工程：把内核变成能用的系统。
-内核源码在 [57UU/linux-sirius](https://github.com/57UU/linux-sirius)（分支 `feat/sirius-7.3`），
 
 ```text
 boot/       U-Boot 启动镜像以及initrd源码
@@ -11,7 +10,7 @@ rootfs/     rootfs 烘焙：overlay
 src/        自研源码、第三方源码
 orbital/    上游仪表盘
 kernel/     内核区：system 镜像打包 + linux-sirius
-glue/       内核/设备耦合 userspace 层：随内核镜像打进 system 分区，升级内核相关服务只刷 system
+glue/       内核/设备耦合 userspace 层
 docs/       相关文档以及一些修复经验
 ```
 制作过程：https://blog.57u.tech/2026/03/18/install-linux-on-android-device-mi8se/
@@ -19,34 +18,18 @@ docs/       相关文档以及一些修复经验
 # 刷机指南
 从正式 Release 下载 `boot.img`、`kernel.tar.xz` 和 rootfs 镜像（`debian-xxx`）。
 
-请保留兼容 MIUI V12.5.1.0 的原厂 `vendor`、`modem`、`dsp` 和本机 `persist` 分区。（简单来说就是 **要求底包是MIUI V12.5**，一般来说之前没有装过别的旧版原厂系统就没关系），
-启动时需要从这些分区读取 GPU、音频、网络、相机固件及校准数据。详见[固件来源](firmware/README.md)。
+**要求底包是MIUI V12.5**，一般来说之前没有装过别的旧版原厂系统就没关系，启动时需要从这些分区加载固件。
 
 解锁 bootloader 并进入 Fastboot 模式。
 
-## step1: 刷写 U-Boot（boot 分区）
 ```bash
-fastboot erase dtbo
+fastboot erase dtbo #需要清空dtbo，bootloader才会加载boot中的设备树
 fastboot flash boot boot.img
-```
-需要清空dtbo，bootloader才会加载boot中的设备树
-
-## step2：刷写 system（内核镜像）
-
-system 分区包含内核模块、设备固件和设备耦合层。先解包，再刷入 `.img`。
-
-```bash
-tar -xf kernel.tar.xz
 fastboot flash system kernel.img
-```
-
-## step3：刷写 rootfs.img
-解压出simg文件
-
-```bash
 fastboot flash userdata xxxxx.simg
 fastboot reboot
 ```
+
 刷写 userdata 可能出现卡住的情况，这是正常的，eMMC没办法。
 
 刷完后，使用fastboot reboot重启，可能会有假死的状态，请耐心等待，避免eMMC还没完成写入。
