@@ -8,7 +8,9 @@
 本文档格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 本项目遵循[语义化版本规范](https://semver.org/spec/v2.0.0.html)。
 
-## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.1.1...HEAD)
+## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.2...HEAD)
+
+## [3.2](https://github.com/57UU/sirius-distro/compare/v3.1.1...v3.2) - 2026-12-14
 
 ### 新增
 
@@ -19,13 +21,14 @@
 
 ### 变更
 
-- rootfs: **旧系统通过 OTA 升级后**，请运行 `sudo apt install libva2 libva-drm2 vainfo` 补齐 VA-API 运行库和检测工具。用 `vainfo` 可查看支持的硬件编解码格式。新版 GNOME 和 Server 镜像已预装这些软件包。[使用说明](docs/VENUS-NOTES.md#升级后使用)
+- rootfs: **旧系统通过 OTA 升级后**，请运行 `sudo apt install libva2 libva-drm2 vainfo` 补齐 VA-API 运行库和检测工具。用 `vainfo` 可查看支持的硬件编解码格式。使用 v3.2 源码构建的 GNOME 和 Server 镜像已预装这些软件包。[使用说明](docs/VENUS-NOTES.md#升级后使用)
 - system: **蓝牙改用 MIUI 原厂固件**，控制器报告的蓝牙版本从 4.2 升至 5.0，支持低功耗蓝牙 2M、长距离编码和扩展广播。请保留原厂 `bluetooth` 分区。
 - kernel: 本机所有账号都能直接使用相机，无需 `sudo` 或加入 `video` 组。
-- system: GPU、IPA、功放和大部分音频、传感器固件改从原厂分区只读加载，内核镜像缩小约 9 MiB。扬声器校准改用本机出厂数据。请保留原厂 `vendor`、`modem`、`dsp` 和 `persist` 分区。（简单来说就是 **要求底包是MIUI V12.5**，一般来说之前没有装过别的旧版原厂系统就没关系）
+- system: GPU、IPA、功放和大部分音频、传感器固件改从原厂分区只读加载，内核镜像缩小约 9 MiB。扬声器校准改用本机出厂数据。**需要 MIUI 12.5 底包**，请保留原厂 `vendor`、`modem`、`dsp`、`bluetooth` 和本机 `persist` 分区。[固件要求](firmware/README.md)
 
 ### 修复
 
+- system: GNOME 离线更新时也会启动传感器服务，避免传感器初始化超时导致 ADSP 重启。
 - kernel: 修复蓝牙故障恢复时重新绑定驱动可能导致内核异常、蓝牙控制器消失的问题。
 - kernel: 修复主摄预览视角过窄、息屏后无法启动或画面冻结的问题。
 - kernel: 修复同时启动视频硬解和硬编时第二个任务失败的问题，支持 H.264 与 HEVC 硬件转码。
