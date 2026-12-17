@@ -12,7 +12,7 @@
 | `uimwatch` | 常驻订阅 UIM `card-status`/`slot-status`,事件触发 `sirius-modem-uim` | `../../src/modem/uimwatch.c` | 同上 |
 | `hexagonrpcd` | Sensor Core(SSC)文件服务,给 ADSP sensor PD 提供 config/registry/socinfo/dsp 文件 | https://github.com/linux-msm/hexagonrpc 自编译 | 仅 glibc;`libhexagonrpc` 在 `../lib` |
 | `ssccli` | Sensor Core 读取 CLI(加速度计/磁力计/指南针) | https://codeberg.org/DylanVanAssche/libssc 自编译 | 仅 glibc + rootfs 的 glib/gobject;libssc/protobuf-c/qmi/qrtr 在 `../lib` |
-| `sirius-remodeset` | 无头启动显示解卡工具（裸 DRM ioctl，无 libdrm 依赖；rootfs `/usr/local/sbin/sirius-remodeset` 软链至此） | `../../src/sirius-remodeset/sirius-remodeset.c` | 仅 glibc |
+| `sirius-remodeset` | 无头启动显示解卡工具（裸 DRM ioctl，无 libdrm 依赖；开机由 `tmpfiles.d/sirius-commands.conf` 软链到 `/usr/local/bin`） | `../../src/sirius-remodeset/sirius-remodeset.c` | 仅 glibc |
 
 设计选择：运行库只依赖 rootfs 的 glibc 和 glib 家族，其余自带的都在 `../lib`
 （见 [`../lib/README.md`](../lib/README.md)）；`patchelf` 打包时写入 RPATH，不需要

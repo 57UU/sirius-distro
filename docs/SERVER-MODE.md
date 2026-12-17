@@ -31,8 +31,7 @@ logind：    HandlePowerKey=ignore（按键归 Orbital，否则按电源会触�
 ## 3. 文件（flavor 私有项在 `rootfs/overlay/`，设备中立项随 system 分区的 `glue/`）
 
 ```text
-overlay/usr/local/sbin/  sirius-screen sirius-remodeset（救援用）
-                         sirius-bt-auto sirius-wifi-add
+glue/tmpfiles.d/sirius-commands.conf  常用命令软链到 /usr/local/bin（sirius-screen、sirius-wifi-add 等）
 overlay/etc/systemd/system/  orbital.service（server 专用）
 overlay/etc/systemd/logind.conf.d/sirius-server.conf（server：按键归 Orbital；GNOME 构建换成 sirius-gnome.conf，见 docs/POWER.md）
 glue/run/NetworkManager/conf.d/sirius-server.conf（两个 flavor 共用的设备策略：powersave / 不随机 MAC；开机链到 /run）
