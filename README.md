@@ -105,19 +105,19 @@ Uboot with UEFI support.
 
 # 自制服务与工具
 
-服务默认开机自启。
+服务默认开机自启。Their absolute paths are: /mnt/sysmod/glue/scripts/
 
 ```bash
-sudo /mnt/sysmod/glue/scripts/sirius-test                        # 整机自检，--full 覆盖 ISP/视频/外设，见 docs/TESTING.md
-/mnt/sysmod/glue/scripts/sirius-charge-limit                     # 限充状态，set 80 / set 80 --start 70 / off，见 docs/CHARGING.md
-/mnt/sysmod/glue/scripts/sirius-isp status                       # 查看 BPS 会话状态
+sudo sirius-test                        # 整机自检，--full 覆盖 ISP/视频/外设，见 docs/TESTING.md
+sirius-charge-limit                     # 限充状态，set 80 / set 80 --start 70 / off，见 docs/CHARGING.md
+sirius-isp status                       # 查看 BPS 会话状态
 
-sudo /mnt/sysmod/glue/scripts/sirius-otg status|watch            # 只读诊断：角色归属、power/data role、boost、usb0（角色本身由内核自动管）
-sudo /mnt/sysmod/glue/scripts/sirius-wifi-auto on|off|status     # 默认 on（开机即看门狗，timer 每 5 分钟一轮）：开/关/看状态
-sudo /mnt/sysmod/glue/scripts/sirius-zram start|stop|status      # 默认 on（开机即有 swap）：lz4，50% 内存
-sudo /mnt/sysmod/glue/scripts/sirius-screen off|on|toggle|status # 默认亮屏（只动背光，不碰 SoC/WiFi/BT/SSH）
-sudo /mnt/sysmod/glue/scripts/sirius-wifi-add SSID [PASSWORD]    # 一次性：无头加 WiFi 配置
-sudo /mnt/sysmod/glue/scripts/safe-reboot                        # 一次性：sysrq 安全重启（sync→remount-ro→reboot）
+sudo sirius-otg status|watch            # 只读诊断：角色归属、power/data role、boost、usb0（角色本身由内核自动管）
+sudo sirius-wifi-auto on|off|status     # 默认 on（开机即看门狗，timer 每 5 分钟一轮）：开/关/看状态
+sudo sirius-zram start|stop|status      # 默认 on（开机即有 swap）：lz4，50% 内存
+sudo sirius-screen off|on|toggle|status # 默认亮屏（只动背光，不碰 SoC/WiFi/BT/SSH）
+sudo sirius-wifi-add SSID [PASSWORD]    # 一次性：无头加 WiFi 配置
+sudo safe-reboot                        # 一次性：sysrq 安全重启（sync→remount-ro→reboot）
 ```
 
 限充也可在 GNOME「设置 → 电源 → 充电方式」开启（默认 80% 停充、75% 恢复）。相机在 PipeWire 应用里选 `Back Photo (IMX363)` 等 `Photo` 来源启用全分辨率三帧处理和硬件 ISP，见 [摄像头说明](docs/CAMERA.md) 与 [Photo 性能与复测](docs/CAMERA-PERFORMANCE.md)。

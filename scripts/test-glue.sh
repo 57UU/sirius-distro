@@ -168,9 +168,13 @@ check "UPower custom preset" grep -Fq 'IMPORT{file}="/etc/sirius/charge-limit.up
     "$RUN/udev/rules.d/70-sirius-battery.rules"
 check "restore thresholds with glue CLI" grep -Fxq \
     'ExecStart=/mnt/sysmod/glue/scripts/sirius-charge-limit apply' "$OUT/sirius-charge-limit.service"
-check "charge limit CLI link" grep -Fxq \
-    'L /usr/local/bin/sirius-charge-limit - - - - /mnt/sysmod/glue/scripts/sirius-charge-limit' \
-    "$RUN/tmpfiles.d/sirius-charge-limit.conf"
+check "glue commands tmpfiles rule linked" test -L "$RUN/tmpfiles.d/sirius-commands.conf"
+check "charge limit CLI in PATH" grep -Eq \
+    '^L /usr/local/bin/sirius-charge-limit[[:space:]]+- - - - /mnt/sysmod/glue/scripts/sirius-charge-limit$' \
+    "$FIX/tmpfiles.d/sirius-commands.conf"
+check "glue binary in PATH" grep -Eq \
+    '^L /usr/local/bin/sirius-remodeset[[:space:]]+- - - - /mnt/sysmod/glue/bin/sirius-remodeset$' \
+    "$FIX/tmpfiles.d/sirius-commands.conf"
 
 # The VA driver lives in the system image. libva looks under /usr on
 # userdata, where a distribution driver or a user override may already exist.
