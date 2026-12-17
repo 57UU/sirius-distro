@@ -151,7 +151,15 @@ int main(void) {
         data = json.loads(self.cli("status", "--json", uid=1000))
         self.assertEqual(data, dict(start=75, end=80, active=True, enabled=True,
                                     online=True, capacity=85, status="Not charging"))
-        self.assertIn("已按上限暂停", self.cli(uid=1000))
+        self.assertIn("paused at limit", self.cli(uid=1000))
+
+    def test_enable_disable(self):
+        self.cli("enable")
+        self.assertEqual(limit.current(), (75, 80))
+        self.assertEqual(limit.load_config(), (75, 80))
+        self.cli("disable")
+        self.assertEqual(limit.current(), limit.OFF)
+        self.assertFalse(limit.CONFIG.exists())
 
     def mock_desktop(self):
         limit.UPOWER_SERVICE.touch()

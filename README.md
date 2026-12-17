@@ -109,7 +109,7 @@ Uboot with UEFI support.
 
 ```bash
 sudo sirius-test                        # 整机自检，--full 覆盖 ISP/视频/外设，见 docs/TESTING.md
-sirius-charge-limit                     # 限充状态，set 80 / set 80 --start 70 / off，见 docs/CHARGING.md
+sirius-charge-limit                     # 限充状态，enable / disable / set 80，见 docs/CHARGING.md
 sirius-isp status                       # 查看 BPS 会话状态
 
 sudo sirius-otg status|watch            # 只读诊断：角色归属、power/data role、boost、usb0（角色本身由内核自动管）

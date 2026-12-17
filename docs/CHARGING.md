@@ -13,6 +13,8 @@ GNOME 和 Server 均可使用以下命令。查看状态无需 root。
 ```sh
 sirius-charge-limit
 sirius-charge-limit status --json
+sudo sirius-charge-limit enable
+sudo sirius-charge-limit disable
 sudo sirius-charge-limit set 80
 sudo sirius-charge-limit set 80 --start 70
 sudo sirius-charge-limit off

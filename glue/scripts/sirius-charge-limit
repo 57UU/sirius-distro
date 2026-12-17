@@ -26,11 +26,11 @@ OFF = (0, 100)
 
 def thresholds(start, end):
     if type(end) is not int or not 2 <= end <= 99:
-        raise ValueError("停充电量必须是 2 到 99 之间的整数，关闭限充请用 off")
+        raise ValueError("end threshold must be an integer from 2 to 99; use 'disable' to turn off the limit")
     if start is None:
         start = max(1, end - 5)
     if type(start) is not int or not 1 <= start < end:
-        raise ValueError("恢复电量至少为 1%，且必须低于停充电量")
+        raise ValueError("start threshold must be at least 1 and below the end threshold")
     return start, end
 
 
@@ -40,7 +40,7 @@ def load_config():
     except FileNotFoundError:
         return OFF
     if not isinstance(config, dict) or set(config) != {"start", "end"}:
-        raise ValueError(f"无效的限充设置 {CONFIG}")
+        raise ValueError(f"invalid charge limit config {CONFIG}")
     return thresholds(config["start"], config["end"])
 
 
@@ -100,7 +100,7 @@ def reload_preset(pair):
     run("systemctl", "restart", "upower.service")
     state = upower_state()
     if state is None or state[0] != pair:
-        raise OSError("UPower 未加载新的充电阈值")
+        raise OSError("UPower did not load the new thresholds")
 
 
 def current():
@@ -115,7 +115,7 @@ def write_pair(pair):
         if old[i] != pair[i]:
             (CHARGER / (START, END)[i]).write_text(f"{pair[i]}\n")
     if current() != pair:
-        raise OSError("驱动返回的阈值与请求不一致")
+        raise OSError("driver thresholds do not match the request")
 
 
 def set_native(preset, enabled, reload):
@@ -130,7 +130,7 @@ def set_native(preset, enabled, reload):
     if enabled:
         upower_toggle(True)
     if current() != (preset if enabled else OFF):
-        raise OSError("UPower 设置与硬件阈值不一致")
+        raise OSError("UPower state does not match hardware thresholds")
 
 
 def apply(pair, save, native=None):
@@ -170,31 +170,32 @@ def status(as_json):
         print(json.dumps(dict(start=start, end=end, enabled=end < 100, active=active,
                               online=online, capacity=capacity, status=state)))
         return
-    limit = "已关闭" if end == 100 else f"{end}% 停充，{start or max(1, end - 5)}% 恢复"
-    print(f"充电上限  {limit}")
-    print("电池电量 ", f"{capacity}%" if capacity is not None else "暂不可用")
-    print("外部供电 ", "已连接" if online else "未连接")
-    print("充电状态 ", "已按上限暂停" if online and active else state)
+    limit = "off" if end == 100 else f"{end}% stop, {start or max(1, end - 5)}% resume"
+    print(f"Charge limit   {limit}")
+    print("Battery       ", f"{capacity}%" if capacity is not None else "unavailable")
+    print("External power", "connected" if online else "disconnected")
+    print("Charging      ", "paused at limit" if online and active else state)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="查看或设置小米 8 SE 的电池充电上限")
+    parser = argparse.ArgumentParser(description="Show or set the Mi 8 SE battery charge limit")
     commands = parser.add_subparsers(dest="command")
-    show = commands.add_parser("status", help="查看当前状态（默认）")
-    show.add_argument("--json", action="store_true", help="输出 JSON")
-    set_cmd = commands.add_parser("set", help="设置停充电量，默认低 5 个百分点恢复")
-    set_cmd.add_argument("end", type=int, help="停充电量百分比")
-    set_cmd.add_argument("--start", type=int, help="恢复电量百分比")
-    off = commands.add_parser("off", help="恢复正常充电并清除保存的设置")
-    for cmd in (set_cmd, off):
-        cmd.add_argument("--temporary", action="store_true", help="只修改当前值，不改变已保存的设置")
-    commands.add_parser("apply", help="重新应用保存的设置")
+    show = commands.add_parser("status", help="show current status (default)")
+    show.add_argument("--json", action="store_true", help="output JSON")
+    enable = commands.add_parser("enable", help="enable the default 80%% limit")
+    set_cmd = commands.add_parser("set", help="set the stop threshold (resume defaults to 5%% lower)")
+    set_cmd.add_argument("end", type=int, help="stop charging percentage")
+    set_cmd.add_argument("--start", type=int, help="resume charging percentage")
+    off = commands.add_parser("off", aliases=["disable"], help="resume normal charging and clear the saved setting")
+    for cmd in (enable, set_cmd, off):
+        cmd.add_argument("--temporary", action="store_true", help="only change the current value, keep the saved setting")
+    commands.add_parser("apply", help="reapply the saved setting")
     args = parser.parse_args()
     if args.command in (None, "status"):
         status(getattr(args, "json", False))
         return
     if os.geteuid() != 0:
-        raise PermissionError("修改充电上限需要 sudo")
+        raise PermissionError("changing the charge limit requires sudo")
     with LOCK.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.command == "apply":
@@ -204,13 +205,18 @@ def main():
             else:
                 apply(load_config(), False, native)
             return
-        pair = thresholds(args.start, args.end) if args.command == "set" else OFF
+        if args.command == "enable":
+            pair = thresholds(None, 80)
+        elif args.command == "set":
+            pair = thresholds(args.start, args.end)
+        else:
+            pair = OFF
         apply(pair, not args.temporary, None if args.temporary else upower_state())
-    message = "已关闭充电上限" if pair == OFF else f"{pair[1]}% 停充，{pair[0]}% 恢复"
+    message = "Charge limit disabled" if pair == OFF else f"{pair[1]}% stop, {pair[0]}% resume"
     if args.temporary:
-        print(f"{message}（临时生效）")
+        print(f"{message} (temporary)")
     else:
-        print(f"{message}，已清除保存的设置" if pair == OFF else f"{message}，已保存")
+        print(f"{message}, saved setting cleared" if pair == OFF else f"{message}, saved")
 
 
 if __name__ == "__main__":
