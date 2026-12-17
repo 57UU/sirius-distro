@@ -97,7 +97,7 @@ python3 -B scripts/test-kernel-update.py  # 升级器离线测试
 fastboot flash system build/kernel-<版本>.img && fastboot reboot
 ```
 
-- 设备端运行 `sudo /mnt/sysmod/glue/scripts/sirius-kernel-update.py` 查询 GitHub 最新正式 Release，或加 `-f` 指定本地 `.img` 或 tar 归档。在线升级优先选择 `.tar.xz`，其次是 `.tar.gz`、`.tgz`、`.tar.bz2`、`.tar.zst` 和 `.tar`，最后是原始 `.img`。Python 缺少 Zstandard 支持时，`.tar.zst` 需要 GNU `tar` 和 `zstd`。选择 `n` 取消，`y` 准备后立即重启，`l` 准备后等待手动重启。待更新状态放在 `/run`，适用于当前开机后的下一次正常重启。
+- 设备端运行 `sudo sirius-kernel-update.py` 查询 GitHub 最新正式 Release，或加 `-f` 指定本地 `.img` 或 tar 归档。在线升级优先选择 `.tar.xz`，其次是 `.tar.gz`、`.tgz`、`.tar.bz2`、`.tar.zst` 和 `.tar`，最后是原始 `.img`。Python 缺少 Zstandard 支持时，`.tar.zst` 需要 GNU `tar` 和 `zstd`。选择 `n` 取消，`y` 准备后立即重启，`l` 准备后等待手动重启。待更新状态放在 `/run`，适用于当前开机后的下一次正常重启。
 - systemd 关机阶段进入内存中的 exitrd，确认 `system` 及其绑定挂载已卸载后写入 `system`，再重启。单分区升级中途断电时可用 Fastboot 恢复。
 - 镜像基础版本取 `CHANGELOG.md` 最新的数字版本标题。`Unreleased` 有变更条目时，文件名和镜像内版本都追加 `+`（如 `kernel-3.0+.img`、`kernel-3.0+.tar.xz` 和 `v3.0+`）。缺少版本文件的旧镜像显示 `unknown`。正式发布前将变更归入新版本条目，重新构建，默认上传 `kernel-<版本>.tar.xz`。
 - `./build.sh kernel` 直接生成 `build/kernel-<版本>.img` 和 `build/kernel-<版本>.tar.xz`。归档通过 GNU `tar` 和并行 `xz` 生成，顶层仅包含镜像文件。指定 `OUT` 时，归档随镜像输出到同一目录。Fastboot 刷机使用解包后的 `.img`。
