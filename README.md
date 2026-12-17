@@ -105,30 +105,22 @@ Uboot with UEFI support.
 
 # 自制服务与工具
 
-## 服务脚本（`/mnt/sysmod/glue/scripts`）
-
-在 GNOME 设置的「电源 → 充电方式」中选择「延长电池寿命」可开启限充，默认 80% 停充、75% 恢复，USB 保持供电。GNOME 和 Server 都可以用 [`sirius-charge-limit`](docs/CHARGING.md#设置充电上限) 查看状态或自定义阈值。
-
-[相机应用](docs/CAMERA.md#8-原厂调校拍照)默认使用主摄实时预览。在 PipeWire 应用中选择 `Back Photo (IMX363)` 等带 `Photo` 的来源，可启用全分辨率三帧处理和硬件 ISP。切回普通预览后 BPS 会话随即释放。所有本机账号均可直接使用内置相机。帧率、分段耗时和检查步骤见 [Photo 性能与复测](docs/CAMERA-PERFORMANCE.md)。
-
-[`sudo /mnt/sysmod/glue/scripts/sirius-test`](docs/TESTING.md) 用合成图检查 ISP 和跨进程 DMA-BUF 传递，加 `--full` 可覆盖六种分辨率和批处理。实拍测试和原厂 `vendor` 分区要求见[摄像头说明](docs/CAMERA.md#7-离线硬件-isp)。
+服务默认开机自启。
 
 ```bash
-sudo sirius-otg status|watch            # 只读诊断：角色归属、power/data role、boost、usb0（角色本身由内核自动管）
-sudo sirius-wifi-auto on|off|status     # 默认 on（开机即看门狗，timer 每 5 分钟一轮）：开/关/看状态
-sudo sirius-zram start|stop|status      # 默认 on（开机即有 swap）：lz4，50% 内存
-sudo sirius-screen off|on|toggle|status # 默认亮屏（只动背光，不碰 SoC/WiFi/BT/SSH）
-sudo sirius-wifi-add SSID [PASSWORD]    # 一次性：无头加 WiFi 配置
-sudo safe-reboot                        # 一次性：sysrq 安全重启（sync→remount-ro→reboot）
+sudo /mnt/sysmod/glue/scripts/sirius-test                        # 整机自检，--full 覆盖 ISP/视频/外设，见 docs/TESTING.md
+/mnt/sysmod/glue/scripts/sirius-charge-limit                     # 限充状态，set 80 / set 80 --start 70 / off，见 docs/CHARGING.md
+/mnt/sysmod/glue/scripts/sirius-isp status                       # 查看 BPS 会话状态
+
+sudo /mnt/sysmod/glue/scripts/sirius-otg status|watch            # 只读诊断：角色归属、power/data role、boost、usb0（角色本身由内核自动管）
+sudo /mnt/sysmod/glue/scripts/sirius-wifi-auto on|off|status     # 默认 on（开机即看门狗，timer 每 5 分钟一轮）：开/关/看状态
+sudo /mnt/sysmod/glue/scripts/sirius-zram start|stop|status      # 默认 on（开机即有 swap）：lz4，50% 内存
+sudo /mnt/sysmod/glue/scripts/sirius-screen off|on|toggle|status # 默认亮屏（只动背光，不碰 SoC/WiFi/BT/SSH）
+sudo /mnt/sysmod/glue/scripts/sirius-wifi-add SSID [PASSWORD]    # 一次性：无头加 WiFi 配置
+sudo /mnt/sysmod/glue/scripts/safe-reboot                        # 一次性：sysrq 安全重启（sync→remount-ro→reboot）
 ```
 
-## 二进制工具（`/mnt/sysmod/glue/bin`）
-
-```bash
-sudo sirius-remodeset                   # 手动救援：无头启动显示卡住时跑一次（DSI modeset 解卡）
-```
-
-开机自启、无需手动、默认全开。
+限充也可在 GNOME「设置 → 电源 → 充电方式」开启（默认 80% 停充、75% 恢复）。相机在 PipeWire 应用里选 `Back Photo (IMX363)` 等 `Photo` 来源启用全分辨率三帧处理和硬件 ISP，见 [摄像头说明](docs/CAMERA.md) 与 [Photo 性能与复测](docs/CAMERA-PERFORMANCE.md)。
 
 # Extra Content
 
