@@ -10,6 +10,18 @@
 
 ## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.2...HEAD)
 
+### 新增
+
+- system: **充电上限新增开关命令**。运行 `sudo sirius-charge-limit enable` 启用默认限充（80% 停充、75% 恢复），运行 `sudo sirius-charge-limit disable` 关闭限充并清除自定义档位。[充电设置](docs/CHARGING.md#设置充电上限)
+
+### 变更
+
+- system: **常用系统工具可直接用命令名运行**。运行 `sudo sirius-test` 进行整机自检，或运行 `sudo sirius-kernel-update.py` 检查内核更新，无需输入完整路径。
+
+### 修复
+
+- kernel: 修复 Mesa 无法识别 Adreno 616 缓存一致性支持的问题。CPU 和 GPU 共享缓冲区时，现在可由硬件保持缓存一致。
+
 ## [3.2](https://github.com/57UU/sirius-distro/compare/v3.1.1...v3.2) - 2026-12-14
 
 ### 新增
