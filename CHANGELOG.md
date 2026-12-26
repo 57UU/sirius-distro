@@ -16,6 +16,7 @@
 
 ### 变更
 
+- kernel: **内核从 7.3.8 升级到 7.3.11**。修复关闭蓝牙时可能触发的内核异常，并合入上游对 Wi-Fi 和 Adreno GPU 驱动的稳定性修复。
 - system: **常用系统工具可直接用命令名运行**。运行 `sudo sirius-test` 进行整机自检，或运行 `sudo sirius-kernel-update.py` 检查内核更新，无需输入完整路径。
 
 ### 修复
