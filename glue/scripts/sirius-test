@@ -10,6 +10,7 @@
 #         sudo /mnt/sysmod/glue/scripts/sirius-test --full     # + ISP sizes, video roundtrips and conditional checks
 #         sudo /mnt/sysmod/glue/scripts/sirius-test --no-wait  # do not wait for boot readiness
 #         sudo /mnt/sysmod/glue/scripts/sirius-test --vaapi    # video only, add --full for FFmpeg
+#         sudo /mnt/sysmod/glue/scripts/sirius-test -j 4       # parallel sections in fast mode (default 4)
 # ISP checks use synthetic frames. No mode starts the camera sensor.
 #
 # Exit code: 0 all checks passed (skips are fine), 1 if any FAIL.
@@ -20,16 +21,36 @@ TARGET_USER=${SUDO_USER:-}
 FULL=0
 WAIT=1
 VA_ONLY=0
-for arg in "$@"; do
-    case "$arg" in
+JOBS=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
         --full) FULL=1 ;;
         --fast) FULL=0 ;;
         --no-wait) WAIT=0 ;;
         --vaapi) VA_ONLY=1; WAIT=0 ;;
+        -j|--jobs)
+            shift
+            if [ "$#" -eq 0 ] || ! [[ "$1" =~ ^[1-9][0-9]*$ ]]; then
+                echo "sirius-test: -j expects a positive integer" >&2
+                exit 2
+            fi
+            JOBS=$1
+            ;;
+        --jobs=*)
+            JOBS=${1#--jobs=}
+            if ! [[ "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
+                echo "sirius-test: --jobs expects a positive integer" >&2
+                exit 2
+            fi
+            ;;
         -h|--help) sed -n '2,/^# Exit code:/s/^# \{0,1\}//p' "$SELF"; exit 0 ;;
-        *) echo "unknown option: $arg (use --help)" >&2; exit 2 ;;
+        *) echo "unknown option: $1 (use --help)" >&2; exit 2 ;;
     esac
+    shift
 done
+if [ -z "$JOBS" ]; then
+    if [ "$FULL" = 1 ]; then JOBS=1; else JOBS=4; fi
+fi
 
 if [ "$(id -u)" -ne 0 ]; then
     if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
@@ -285,6 +306,7 @@ sysmod_backs() {
     findmnt -no SOURCE "$1" 2>/dev/null | grep -qF -- "$SYSMOD_PART"
 }
 
+sec_system() {
 section "系统 / system 分区"
 check "cmdline 带 sysmod_part=" grep -q 'sysmod_part=' /proc/cmdline
 check "system 分区挂载为 ro" sh -c 'findmnt -no OPTIONS /mnt/sysmod | grep -q "^ro"'
@@ -316,7 +338,9 @@ if [ "$shadow" = 0 ]; then
 else
     fail "/etc 有 $shadow 条 glue 影子软链"
 fi
+}
 
+sec_glue() {
 section "glue 服务"
 for u in adsprpcd-rootpd adsprpcd-audiopd pd-mapper sirius-sensors sirius-bt-watch \
          sirius-modem-uim-watch sirius-zram bluetooth NetworkManager ModemManager; do
@@ -345,7 +369,9 @@ for u in adsprpcd-rootpd adsprpcd-audiopd pd-mapper sirius-sensors; do
         *) fail "$u 没有从 glue 运行 (exe=${exe:-?})" ;;
     esac
 done
+}
 
+sec_runtime() {
 section "运行时配置（glue 初始化服务）"
 for f in /run/udev/rules.d/70-sirius-bt.rules \
          /run/udev/rules.d/70-sirius-input.rules \
@@ -371,7 +397,9 @@ for m in hci_uart btqca ath10k_snoc qcom_smb2_tcpm; do
         fail "模块未加载：$m"
     fi
 done
+}
 
+sec_firmware() {
 section "固件"
 check "原厂 bluetooth 分区只读挂载" sh -c 'findmnt -nr -o OPTIONS -M /mnt/sirius-bluetooth | grep -Eq "(^|,)ro(,|$)"'
 check "蓝牙补丁来自原厂分区" test /lib/firmware/qca/crbtfw21.tlv -ef /mnt/sirius-bluetooth/image/crbtfw21.tlv
@@ -404,7 +432,9 @@ else
     fail "ADSP 固件目录为空"
 fi
 check "dsp 分区 ADSP 库可解析" test -s /lib/firmware/qcom/sdm710/pyxis/adsp/fastrpc_shell_0
+}
 
+sec_sensors() {
 section "传感器（SSC）"
 if ! systemctl is-active --quiet sirius-sensors; then
     fail "sirius-sensors active"
@@ -473,7 +503,9 @@ else
         fail "距离传感器无数据"
     fi
 fi
+}
 
+sec_media() {
 section "音频 / 显示 / 输入 / 相机"
 if [ ! -x /opt/orbital/run.sh ]; then
     # 非 server 版（GNOME）：短按归 gsd/sirius-powerkey，logind=lock 才是这里
@@ -590,9 +622,9 @@ check_camera_isp() {
     fi
 }
 check_camera_isp
+}
 
-test_vaapi
-
+sec_wireless() {
 section "无线 / 蓝牙 / 调制解调器"
 check "WLAN phy0" test -d /sys/class/ieee80211/phy0
 if ! command -v iw >/dev/null 2>&1; then
@@ -647,7 +679,9 @@ elif printf '%s\n' "$sim_path" | grep -q '^/org/freedesktop/ModemManager1/SIM/[0
 else
     skip "SIM 卡" "ModemManager 未提供 SIM 信息（可能未插卡）"
 fi
+}
 
+sec_power() {
 section "电源 / 温度 / zram"
 check "电池节点 qcom-battery" test -e /sys/class/power_supply/qcom-battery
 cap=$(cat /sys/class/power_supply/qcom-battery/capacity 2>/dev/null || true)
@@ -677,7 +711,9 @@ if /sbin/swapon --show 2>/dev/null | grep -q zram0 || swapon --show 2>/dev/null 
 else
     fail "zram swap 未启用"
 fi
+}
 
+sec_other() {
 section "其他"
 year=$(date +%Y)
 if [ "$year" -ge 2025 ]; then
@@ -690,9 +726,10 @@ if ip link show usb0 >/dev/null 2>&1; then
 else
     skip "USB RNDIS 网卡" "当前不是 gadget 模式"
 fi
+}
 
 # ---------------------------------------------------------------------------
-if [ "$FULL" = 1 ]; then
+sec_full() {
     section "完整模式（依赖外部条件，快速模式不跑）"
 
     # PD charger: usb_type advertises *capabilities*, not the negotiated
@@ -724,7 +761,48 @@ if [ "$FULL" = 1 ]; then
     done
 
     skip "音频播放 / PD 功率 / 摄像头实拍" "交互类测试，不自动执行"
+}
+
+# ---------------------------------------------------------------------------
+run_sections() {
+    local -a sections=("$@")
+    local work idx=0 running=0 fn rc=0 p f s
+    work=$(mktemp -d "${TMPDIR:-/tmp}/sirius-test.XXXXXX") || exit 1
+    trap 'rm -rf "$work"' EXIT INT TERM
+
+    for fn in "${sections[@]}"; do
+        (
+            PASS=0; FAIL=0; SKIP=0
+            "$fn"
+            printf '%d %d %d\n' "$PASS" "$FAIL" "$SKIP" > "$work/$idx.cnt"
+        ) > "$work/$idx.out" 2>&1 &
+        idx=$((idx + 1))
+        running=$((running + 1))
+        if [ "$running" -ge "$JOBS" ]; then
+            wait -n || true
+            running=$((running - 1))
+        fi
+    done
+    wait || true
+
+    for ((idx = 0; idx < ${#sections[@]}; idx++)); do
+        [ -f "$work/$idx.out" ] && cat "$work/$idx.out"
+        if [ -f "$work/$idx.cnt" ]; then
+            read -r p f s < "$work/$idx.cnt"
+            PASS=$((PASS + p)); FAIL=$((FAIL + f)); SKIP=$((SKIP + s))
+        else
+            fail "自检分组异常退出 (${sections[$idx]})"
+        fi
+    done
+    rm -rf "$work"
+    trap - EXIT INT TERM
+}
+
+SECTIONS=(sec_system sec_glue sec_runtime sec_firmware sec_sensors sec_media test_vaapi sec_wireless sec_power sec_other)
+if [ "$FULL" = 1 ]; then
+    SECTIONS+=(sec_full)
 fi
+run_sections "${SECTIONS[@]}"
 
 # ---------------------------------------------------------------------------
 finish

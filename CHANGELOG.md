@@ -8,7 +8,9 @@
 本文档格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 本项目遵循[语义化版本规范](https://semver.org/spec/v2.0.0.html)。
 
-## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.2...HEAD)
+## [Unreleased](https://github.com/57UU/sirius-distro/compare/v3.3...HEAD)
+
+## [3.3](https://github.com/57UU/sirius-distro/compare/v3.2...v3.3) - 2026-12-30
 
 ### 新增
 
